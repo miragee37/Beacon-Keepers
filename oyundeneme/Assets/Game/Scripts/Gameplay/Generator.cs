@@ -47,6 +47,9 @@ namespace Fener.Gameplay
         EventTicket m_ClogTicket;
         SoundHandle m_Loop;
         ParticleSystem m_Smoke;
+        readonly bool[] m_BranchLit = new bool[3];
+        bool m_WasRunning, m_SoundInit;
+        float m_SputSfxT = 0.6f;
 
         public bool GenInstalled => genPoint != null && genPoint.IsInstalled;
         public GenState State => (GenState)(IsSpawned ? m_State.Value : 0);
@@ -130,8 +133,7 @@ namespace Fener.Gameplay
         void PullRpc(bool ok)
         {
             m_CordAnim = 1f;
-            Sfx.Play("crank_ratchet", BodyPos, 0.9f, 0.8f);
-            Sfx.Play(ok ? "gear_unjam" : "valve_squeak", BodyPos, ok ? 0.9f : 0.7f, ok ? 0.7f : 0.6f);
+            Sfx.Play(ok ? "gen_start" : "gen_pull", BodyPos); // [Ses M4–M6] ip + öksürük / tutma
         }
 
         /// <summary>SUNUCU: elindeki kaptan doldur.</summary>
@@ -173,7 +175,7 @@ namespace Fener.Gameplay
             m_SputterT = sputterSeconds;
             var nm = NightManager.Instance;
             if (nm != null) nm.BroadcastToast(Loc.Pack("gen.clogWarn"), ToastKind.Warning);
-            Sfx.PlayNet("valve_squeak", BodyPos);
+            Sfx.PlayNet("gen_sputter", BodyPos);
             Debug.Log("[FENER] Jeneratör: TIKANIYOR (uyarı)");
             return true;
         }
@@ -198,13 +200,12 @@ namespace Fener.Gameplay
             {
                 SetStateServer(GenState.Off); m_LastStopT = -99f;
                 nm.BroadcastToast(Loc.Pack("gen.outOfFuel"), ToastKind.Warning);
-                Sfx.PlayNet("valve_squeak", BodyPos);
-                Debug.Log("[FENER] Jeneratör: yakıt bitti, durdu");
+                Debug.Log("[FENER] Jeneratör: yakıt bitti, durdu"); // durma sesi (gen_stop) Visuals'ta, durum geçişinde herkeste
                 return;
             }
             if (st == GenState.Running)
             {
-                m_RunT += dt;
+                m_RunT += dt * FinaleDirector.FaultRate; // [M6] Büyük Final: daha sık tıkanır
                 // [OLAY YÖNETMENİ] tıkanma = KÜÇÜK talep (kurulum uyarısı); izin gelene dek motor sağlam çalışır
                 if (m_RunT >= m_ClogAt && (m_ClogTicket == null || m_ClogTicket.IsFinished))
                     m_ClogTicket = EventDirector.Request(EventKind.InstallWarning, EventSize.Small, ClogStartServer,
@@ -217,7 +218,7 @@ namespace Fener.Gameplay
                 {
                     SetStateServer(GenState.Clogged);
                     nm.BroadcastToast(Loc.Pack("gen.clogged"), ToastKind.Danger);
-                    Sfx.PlayNet("rock_rumble", BodyPos);
+                    Sfx.PlayNet("gen_sputter", BodyPos);
                     Debug.Log("[FENER] Jeneratör: TIKANDI, durdu");
                 }
             }
@@ -233,6 +234,20 @@ namespace Fener.Gameplay
             bool sputter = st == GenState.Sputter;
             float flick = sputter ? (Mathf.PerlinNoise(Time.time * 7f, 0.3f) > 0.42f ? 1f : 0.15f) : 1f;
             bool night = nm != null && nm.IsNight;
+            // [Ses M4–M6] kol yanınca "tık-vızz" (kolun ilk lambasında); ilk karede yalnız durum alınır (geç katılan ses duymaz)
+            for (int b = 0; b < 3; b++)
+            {
+                bool litB = inst && running && night && BranchReady(b);
+                if (litB && !m_BranchLit[b] && m_SoundInit)
+                {
+                    Transform at = null;
+                    if (lampLights != null)
+                        for (int i = 0; i < lampLights.Length && at == null; i++)
+                            if (lampLights[i] != null && (lampBranch != null && i < lampBranch.Length ? lampBranch[i] : 0) == b) at = lampLights[i].transform;
+                    Sfx.Play("lamp_line_on", at != null ? at.position : BodyPos, 0.9f, 1f + 0.04f * b);
+                }
+                m_BranchLit[b] = litB;
+            }
             // lambalar
             if (lampLights != null)
                 for (int i = 0; i < lampLights.Length; i++)
@@ -246,6 +261,8 @@ namespace Fener.Gameplay
                     if (glassOff != null && i < glassOff.Length && glassOff[i] != null && glassOff[i].activeSelf == glow) glassOff[i].SetActive(!glow);
                 }
             // gövde
+            if (m_SoundInit && m_WasRunning && !running) Sfx.Play("gen_stop", BodyPos); // [Ses M4–M6] motor durdu (yakıt/tıkanma/şafak)
+            m_WasRunning = running; m_SoundInit = true;
             if (!inst) { StopLoop(); return; }
             m_Spin = Mathf.MoveTowards(m_Spin, running ? (sputter ? 900f * flick : 1100f) : 0f, dt * 700f);
             if (flywheel != null) flywheel.localRotation *= Quaternion.AngleAxis(m_Spin * dt, Vector3.right);
@@ -267,11 +284,21 @@ namespace Fener.Gameplay
                 if (m_Smoke == null && running) { try { m_Smoke = Fener.Visual.ParticlePresets.CreateChimneySmoke(exhaust); } catch { } }
                 if (m_Smoke != null) { if (running && !m_Smoke.isPlaying) m_Smoke.Play(); else if (!running && m_Smoke.isPlaying) m_Smoke.Stop(); }
             }
-            // motor sesi (özel jeneratör sesi yok: makara vızıltısı pes perdeden)
+            // [Ses M4–M6] motor döngüsü (3D, mesafeyle söner); teklemede perde/ses titrer + ara sıra geri tepme
             if (running)
             {
-                if (!m_Loop.IsValid || !m_Loop.IsPlaying) m_Loop = AudioManager.PlayAttached("zip_whirr", flywheel != null ? flywheel : transform, true, 0.55f, 0.45f);
-                if (m_Loop.IsValid) AudioManager.SetHandlePitch(m_Loop, sputter ? 0.3f + 0.2f * flick : 0.45f);
+                if (!m_Loop.IsValid || !m_Loop.IsPlaying) m_Loop = AudioManager.PlayAttached("gen_engine", flywheel != null ? flywheel : transform, true, 1f, 1f);
+                if (m_Loop.IsValid)
+                {
+                    AudioManager.SetHandlePitch(m_Loop, sputter ? 0.78f + 0.22f * flick : 1f);
+                    AudioManager.SetHandleVolume(m_Loop, sputter ? 0.55f + 0.45f * flick : 1f);
+                }
+                if (sputter)
+                {
+                    m_SputSfxT -= dt;
+                    if (m_SputSfxT <= 0f) { m_SputSfxT = Random.Range(0.9f, 2.2f); Sfx.Play("gen_sputter", BodyPos, 0.7f); }
+                }
+                else m_SputSfxT = 0.6f;
             }
             else StopLoop();
         }

@@ -110,6 +110,13 @@ namespace Fener.EditorTools.UIBuild
             // [v0.13] şiş ikonları (UIGen.RenderSkewerIcons)
             skin.skewerFish = new[] { S("G_Icon_SkewerFish_Raw"), S("G_Icon_SkewerFish_Cooked"), S("G_Icon_SkewerFish_Burnt") };
             skin.skewerSucuk = new[] { S("G_Icon_SkewerSucuk_Raw"), S("G_Icon_SkewerSucuk_Cooked"), S("G_Icon_SkewerSucuk_Burnt") };
+            // [CEP] envanter küçük eşya ikonları (UIGen.RenderPocketIconsBatch)
+            skin.canister = S("G_Icon_Canister"); skin.branch = S("G_Icon_Branch"); skin.log = S("G_Icon_Log"); skin.chestKey = S("G_Icon_ChestKey");
+            {
+                var keys = new System.Collections.Generic.List<string>(); var icons = new System.Collections.Generic.List<Sprite>();
+                foreach (var d in UIGen.PocketIconDefs) { if (!d.sprite.StartsWith("G_Icon_Val_")) continue; keys.Add(d.key); icons.Add(S(d.sprite)); }
+                skin.itemIconKeys = keys.ToArray(); skin.itemIcons = icons.ToArray();
+            }
             skin.hats = new Sprite[8]; for (int i = 0; i < 8; i++) skin.hats[i] = S("G_Icon_Hat" + i);
             skin.upgrades = new[] { S("G_Icon_Barrel"), S("G_Icon_Lantern"), S("G_Icon_Flare"), S("G_Icon_Boots"), S("G_Icon_Gear"), S("G_Icon_Bird") };
             skin.kitPipeline = S("G_Icon_KitPipe"); skin.kitCatapult = S("G_Icon_KitCatapult"); // [M2 UI]
@@ -1098,12 +1105,14 @@ namespace Fener.EditorTools.UIBuild
 
         static void BuildTools(RectTransform main, HudController hud)
         {
-            var ts = R(main, "ToolSlots"); ts.BC(0f, 12f, 340f, 120f); ts.localScale = Vector3.one * 0.8f;
-            hud.tools.slots = new SlotView[3];
+            // [CEP] 5 yuva (alet ya da küçük eşya yığını) + adet yazısı
+            const int n = Fener.Player.PlayerInventory.SlotCount;
+            var ts = R(main, "ToolSlots"); ts.BC(0f, 12f, 112f * n + 4f, 120f); ts.localScale = Vector3.one * 0.8f;
+            hud.tools.slots = new SlotView[n];
             hud.tools.frameNormal = S("G_Slot"); hud.tools.frameSelected = S("G_SlotSel");
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < n; i++)
             {
-                var s = R(ts, "Slot" + i); s.At(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), (i - 1) * 112f, 0f, 98f, 98f);
+                var s = R(ts, "Slot" + i); s.At(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), (i - (n - 1) * 0.5f) * 112f, 0f, 98f, 98f);
                 var fr = Img(s, "Frame", "G_Slot", Color.white, true); fr.rectTransform.Stretch();
                 var ic = Img(s, "Icon", null, Color.white); ic.rectTransform.C(0, 0, 80f, 80f); ic.preserveAspect = true; ic.enabled = false;
                 var nk = Img(s, "NumberCap", "UI_Keycap", Color.white, true); nk.rectTransform.At(new Vector2(0, 1), new Vector2(0.5f, 0.5f), 8f, -8f, 30f, 30f);
@@ -1113,7 +1122,11 @@ namespace Fener.EditorTools.UIBuild
                 var bf = Img(bat, "Fill", "G_White", UIColors.Warm); bf.rectTransform.Stretch(3, 3, 3, 6);
                 Filled(bf, Image.FillMethod.Vertical, 0, 0.7f);
                 var lamp = Img(s, "LampOn", "G_Glow", UIColors.A(UIColors.Warm, 0.85f)); lamp.rectTransform.At(new Vector2(1, 1), new Vector2(0.5f, 0.5f), -12f, -12f, 38f, 38f);
-                hud.tools.slots[i] = new SlotView { root = s, frame = fr, icon = ic, number = nt, battery = bat, batteryFill = bf, lampOn = lamp };
+                var cnt = Txt(s, "Count", "", FontRole.Numbers, 22, UIColors.Paper, TextAnchor.LowerRight, FontStyle.Bold);
+                cnt.rectTransform.At(new Vector2(1, 0), new Vector2(1, 0), -8f, 4f, 70f, 30f);
+                cnt.Shadowed(new Color(0, 0, 0, 0.8f), 1.5f, -2f);
+                cnt.gameObject.SetActive(false);
+                hud.tools.slots[i] = new SlotView { root = s, frame = fr, icon = ic, number = nt, battery = bat, batteryFill = bf, lampOn = lamp, count = cnt };
             }
             var name = Txt(ts, "ToolName", "", FontRole.Body, 22, UIColors.Paper, TextAnchor.MiddleCenter, FontStyle.Italic);
             name.rectTransform.At(new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), 0f, 116f, 400f, 32f);

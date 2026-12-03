@@ -583,6 +583,40 @@ MonoBehaviour:
     asset: {fileID: 4300000, guid: 3c08cddb930d81d49ba4ed6b8aac9974, type: 2}
   - key: Item_GreaseBucket
     asset: {fileID: 4300000, guid: 323a227aafe00004c942e605f684d679, type: 2}
+  - key: RadioHut
+    asset: {fileID: 4300000, guid: 0f62e5b838b66e04384e52f448deee30, type: 2}
+  - key: RadioSet
+    asset: {fileID: 4300000, guid: d0833dc1dbe5daf449c85c35945e5413, type: 2}
+  - key: RadioDial
+    asset: {fileID: 4300000, guid: 28ad5e1060ddd654cbc6fb5d91a5a8c5, type: 2}
+  - key: RadioDialGlow
+    asset: {fileID: 4300000, guid: 48577f4c1589b124d9af00fd39c3e336, type: 2}
+  - key: RadioMastGlow
+    asset: {fileID: 4300000, guid: 6bf2b2c491f6215448cbe04a78a70d96, type: 2}
+  - key: RadioHut_Trail
+    asset: {fileID: 4300000, guid: 3eb3c921926204d44a3852c25133960a, type: 2}
+  - key: WreckSite_0
+    asset: {fileID: 4300000, guid: 619e9916ef8f954418f60f1f9e59622c, type: 2}
+  - key: WreckSite_1
+    asset: {fileID: 4300000, guid: 828b9ac89389f1644b6196a456f24888, type: 2}
+  - key: WreckSite_2
+    asset: {fileID: 4300000, guid: 036c4786adaf2b14898932effcc54bea, type: 2}
+  - key: WreckSite_3
+    asset: {fileID: 4300000, guid: 7f16728a6b91b794a9a5329b1aeb929a, type: 2}
+  - key: Item_SilverCompass
+    asset: {fileID: 4300000, guid: dd4ef57ce6d5d7c49a2c856cb30bb8fe, type: 2}
+  - key: Item_ShipBell
+    asset: {fileID: 4300000, guid: 6dc74469f9ca2d748983e7a62b05a77e, type: 2}
+  - key: Item_SpyglassBrass
+    asset: {fileID: 4300000, guid: 449e0684b65381d4cbcd1595b9fb4066, type: 2}
+  - key: Item_GoldIngotCrate
+    asset: {fileID: 4300000, guid: 6d522418c7ac4804fa6f88efdc8b73dd, type: 2}
+  - key: Ship_Flagship
+    asset: {fileID: 4300000, guid: 59b3a61ac4e23954fa63d226efdc03da, type: 2}
+  - key: FinalDecor_Dock
+    asset: {fileID: 4300000, guid: 17c98a530670ae74c9bddc760e93a113, type: 2}
+  - key: FinalDecor_Lighthouse
+    asset: {fileID: 4300000, guid: c657e07744e77c94f8024f8fbca9f666, type: 2}
   - key: Item_FuelCanister
     asset: {fileID: 4300000, guid: 7e144051720a6854ab9c2a50958af960, type: 2}
   - key: Item_FuelBarrel
@@ -1007,6 +1041,24 @@ MonoBehaviour:
     asset: {fileID: 5635766911371075801, guid: 60ef4b5ece825a749bd6b000e5c5db35, type: 3}
   - key: Item_SlingBand
     asset: {fileID: 6370449246758026712, guid: 163da856faf7a184f9ef8b6c11eb31b6, type: 3}
+  - key: RadioHut
+    asset: {fileID: 5247257307893898981, guid: 7bffd98d43d4d684197ea4d169f331e5, type: 3}
+  - key: WreckSite_0
+    asset: {fileID: 8286805327072870052, guid: 3f9f11df000fd1a4c9c7bbe80a5c5c42, type: 3}
+  - key: WreckSite_1
+    asset: {fileID: 9072127987518205175, guid: 953df5d43f680ad488bc3214321f5dfd, type: 3}
+  - key: WreckSite_2
+    asset: {fileID: 5364527544245241903, guid: d893f634523eeba4c97b5113ce3b5ed4, type: 3}
+  - key: WreckSite_3
+    asset: {fileID: 3128670110052897167, guid: 3db55733e95bf4e48843cfbfa5f0d1f4, type: 3}
+  - key: Item_SilverCompass
+    asset: {fileID: 5599884202035148973, guid: 8a9100d70494e68438cb76c996bcf03e, type: 3}
+  - key: Item_ShipBell
+    asset: {fileID: 8337558235945760108, guid: 83364655a363f4f4481a0d9c898b48f5, type: 3}
+  - key: Item_SpyglassBrass
+    asset: {fileID: 8126741373839356291, guid: 58c9e4b1bd8e8cc40a557d82bee2cd18, type: 3}
+  - key: Item_GoldIngotCrate
+    asset: {fileID: 8671281382009682992, guid: a2d210b5f0e2443438d679f6e90858ee, type: 3}
   - key: GeneratorInstall
     asset: {fileID: 5982226539060701673, guid: 26e7200fa9a1441488dfa72d21ac6ccd, type: 3}
   - key: LampPostInstall_1
@@ -1091,6 +1143,10 @@ MonoBehaviour:
     asset: {fileID: 8445538790192449467, guid: c7990d624c886764b8fabbebce8a25d2, type: 3}
   - key: Item_GreaseBucket
     asset: {fileID: 4623344173420691839, guid: 646a6d23b4bb5c048972008d30a41eda, type: 3}
+  - key: Ship_Flagship
+    asset: {fileID: 5800807051640491271, guid: 16c679234ad2c4947af3449eed1d71d8, type: 3}
+  - key: FinalDecor
+    asset: {fileID: 5552453473801981886, guid: ce721f985f53bf04eba88ad41c983eb7, type: 3}
   - key: LighthouseBeam
     asset: {fileID: 2729292012400628053, guid: 2329b9dbf612a9840a6f7e237ba256b3, type: 3}
   - key: FX_Rain

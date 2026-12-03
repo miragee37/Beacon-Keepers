@@ -29,6 +29,9 @@ Shader "Fener/Sky"
         _DuskCloudColor("Dusk Cloud Color", Color) = (0.55, 0.32, 0.38, 1)
         _Exposure("Exposure", Float) = 1
         _HorizonHaze("Horizon Haze (fog blend)", Range(0,1)) = 0.85
+        [Header(Eclipse M5)]
+        _Eclipse("Eclipse (0 = yok, 1 = tam)", Range(0,1)) = 0
+        [HDR] _EclipseColor("Eclipse Moon Color", Color) = (0.62, 0.13, 0.06, 1)
     }
 
     SubShader
@@ -58,6 +61,8 @@ Shader "Fener/Sky"
                 half4 _NightCloudColor, _DuskCloudColor;
                 half _Exposure;
                 half _HorizonHaze;
+                half _Eclipse;
+                half4 _EclipseColor;
             CBUFFER_END
 
             struct Attributes { float4 positionOS : POSITION; };
@@ -91,6 +96,9 @@ Shader "Fener/Sky"
                 float y = d.y;
                 float up = saturate(y);
                 float nb = _NightBlend;
+                float ec = saturate(_Eclipse) * nb;           // [M5] ay tutulması
+                float haloK = lerp(1.0, 0.08, ec);
+                half3 haloCol = lerp(_MoonColor.rgb, _EclipseColor.rgb * 0.6, ec);
 
                 // Gradyan
                 float hz = pow(1.0 - up, 3.0);
@@ -108,20 +116,21 @@ Shader "Fener/Sky"
 
                 // Ufuk parıltısı
                 float horizonBand = exp(-abs(y) * 9.0);
-                nightCol += _NightGlow.rgb * horizonBand * (0.5 + 0.5 * saturate(mdot * 0.5 + 0.5));
+                nightCol += _NightGlow.rgb * horizonBand * (0.5 + 0.5 * saturate(mdot * 0.5 + 0.5)) * lerp(1.0, 0.45, ec);
                 duskCol += _DuskGlow.rgb * horizonBand * pow(saturate(sdot * 0.5 + 0.5), 3.0) * 1.2;
                 duskCol += _DuskGlow.rgb * pow(saturate(sdot), 12.0) * 0.8;
 
                 // Ay hale
-                nightCol += _MoonColor.rgb * 0.04 * pow(saturate(mdot), 40.0);
-                nightCol += _MoonColor.rgb * 0.015 * pow(saturate(mdot), 6.0);
+                nightCol *= lerp(1.0, 0.62, ec);
+                nightCol += haloCol * 0.04 * pow(saturate(mdot), 40.0) * haloK;
+                nightCol += haloCol * 0.015 * pow(saturate(mdot), 6.0) * haloK;
 
                 half3 col = lerp(duskCol, nightCol, nb);
 
                 // Yıldızlar
                 float starMask = smoothstep(0.02, 0.35, y) * nb;
                 float st = Stars(d, 160.0, 1.0 - _StarDensity * 0.35) + Stars(d, 320.0, 1.0 - _StarDensity * 0.25) * 0.6;
-                col += st * _StarBrightness * starMask * half3(0.85, 0.9, 1.0);
+                col += st * _StarBrightness * starMask * half3(0.85, 0.9, 1.0) * (1.0 + ec * 0.7);
 
                 // Bulutlar (ufka doğru sıkışan düzlem projeksiyonu)
                 float2 cuv = d.xz / (abs(y) + 0.18);
@@ -132,14 +141,19 @@ Shader "Fener/Sky"
                 cloud *= smoothstep(-0.02, 0.12, y);
                 half3 cloudCol = lerp(_DuskCloudColor.rgb * (0.7 + 0.6 * pow(saturate(sdot * 0.5 + 0.5), 2.0)), _NightCloudColor.rgb, nb);
                 // ay kenar aydınlatması
-                cloudCol += _MoonColor.rgb * 0.05 * pow(saturate(mdot), 8.0) * nb * (1.0 - cloud * 0.5);
+                cloudCol *= lerp(1.0, 0.55, ec);
+                cloudCol += haloCol * 0.05 * pow(saturate(mdot), 8.0) * nb * (1.0 - cloud * 0.5) * haloK;
                 col = lerp(col, cloudCol, cloud * 0.92);
 
                 // Ay diski (bulutların arkasından hafif görünür)
                 float moonR = 1.0 - _MoonSize * _MoonSize * 0.5;
                 float moonDisk = smoothstep(moonR - 0.00012, moonR + 0.00004, mdot);
                 float crater = FenerValueNoise2((d.xy - moonDir.xy) * 220.0) * 0.25 + 0.75;
-                col = lerp(col, _MoonColor.rgb * crater, moonDisk * nb * (1.0 - cloud * 0.75));
+                // [M5] tutulma: kan ayı — koyu kızıl çekirdek, gölgenin kenarında hafif açık bakır halka
+                float rr = saturate((1.0 - mdot) / max(1e-5, 1.0 - moonR));
+                half3 bloodMoon = _EclipseColor.rgb * crater * (0.45 + 0.75 * rr * rr);
+                half3 moonCol = lerp(_MoonColor.rgb * crater, bloodMoon, smoothstep(0.0, 1.0, ec));
+                col = lerp(col, moonCol, moonDisk * nb * (1.0 - cloud * 0.75));
 
                 // Güneş
                 float sunR = 1.0 - _SunSize * _SunSize * 0.5;

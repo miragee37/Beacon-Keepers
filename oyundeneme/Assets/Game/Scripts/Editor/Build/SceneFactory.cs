@@ -237,6 +237,7 @@ namespace Fener.EditorTools.Build
             WoodBuild.PlaceWoodSystems(gameplay, island); // [M4] ağaç kesme + şömine (WoodBuild.cs)
             TutorialBuild.PlaceTutorialSystems(gameplay); // [EĞİTİM] kulübe eğitimi (TutorialBuild.cs)
             PlaygroundBuild.PlacePlaygroundSystems(gameplay); // [PLAYGROUND] deneme modu (PlaygroundBuild.cs; normal oyunda pasif)
+            EclipseBuild.PlaceEclipseSystems(gameplay); // [M5 kod] Kör Gece: tutulma + telsiz SOS (EclipseBuild.cs)
 
             var beam = island.GetComponentInChildren<LightBeam>(true);
             var lighthouse = lh.GetComponent<Lighthouse>();

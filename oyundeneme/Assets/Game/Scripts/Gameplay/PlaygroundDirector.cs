@@ -32,6 +32,8 @@ namespace Fener.Gameplay
             Breakdown, Rockfall, FogWave, StrikeTree, StrikeLighthouse, RogueWave,
             GenClog, PipeLoose, CraneFray, OilLow, HornSpring, HearthLow,
             CompleteAll, EmptyAll, RefillNow, Teleport,
+            EclipseToggle, SosRing, SosAnswer, // [M5] Kör Gece
+            FinaleFlagship, FinaleAct1, FinaleAct2, FinaleAct3, // [M6] Büyük Final
         }
 
         enum Supply { Barrel, Can, Branch, Log }
@@ -283,6 +285,30 @@ namespace Fener.Gameplay
                 case Cmd.HearthLow:
                     if (Hearth.Instance != null && EnsureNightServer()) Hearth.Instance.DebugSetLevelServer(0.15f);
                     break;
+                case Cmd.EclipseToggle: // [M5]
+                    if (EclipseManager.Instance == null || !EnsureNightServer()) break;
+                    EclipseManager.Instance.DebugToggleServer();
+                    ToastServer("Playground: tutulma değişti (" + name + ")");
+                    break;
+                case Cmd.SosRing:
+                    if (SosDirector.Instance != null && EnsureNightServer()) SosDirector.Instance.DebugRingServer();
+                    break;
+                case Cmd.SosAnswer:
+                    if (SosDirector.Instance != null && EnsureNightServer()) SosDirector.Instance.DebugAnswerServer();
+                    break;
+                case Cmd.FinaleFlagship: // [M6]
+                    if (ShipManager.Instance != null && EnsureNightServer() && ShipManager.Instance.SpawnFlagshipServer(120f) != null) ToastServer("Playground: amiral gemisi 2 dk sonra kayalıkta (" + name + ")");
+                    break;
+                case Cmd.FinaleAct1:
+                case Cmd.FinaleAct2:
+                case Cmd.FinaleAct3:
+                    if (FinaleDirector.Instance == null || !EnsureNightServer()) break;
+                    {
+                        int act = (Cmd)cmd == Cmd.FinaleAct1 ? 0 : (Cmd)cmd == Cmd.FinaleAct2 ? 1 : 2;
+                        bool ok = FinaleDirector.Instance.ForceActServer(act);
+                        ToastServer("Playground: final perdesi " + (act + 1) + (ok ? " başladı" : " başlamadı (zaten sis/fırtına var ya da sistem yok)") + " (" + name + ")");
+                    }
+                    break;
                 case Cmd.CompleteAll: CompleteAllServer(); break;
                 case Cmd.EmptyAll: EmptyAllServer(); ToastServer("Playground: kurulumlar boşaltıldı, parça sandıkları ambarın önünde (" + name + ")"); break;
                 case Cmd.RefillNow: RefillServer(); break;
@@ -368,13 +394,17 @@ namespace Fener.Gameplay
             var nm = NightManager.Instance;
             bool night = nm != null && nm.IsNight;
             GUILayout.Label("PLAYGROUND " + Playground.Version + "  (F4 / Esc kapat)", m_Head);
-            GUILayout.Label($"Evre: {(night ? "GECE" : nm != null && nm.Phase == GamePhase.Hub ? "GÜNDÜZ" : nm != null ? nm.Phase.ToString() : "?")}   Fırtına: {OnOff(StormManager.IsStormy)}   Sis: {OnOff(FogManager.IsFoggy)}   Soğuk: {OnOff(m_ColdOn.Value)}", m_Label);
+            GUILayout.Label($"Evre: {(night ? "GECE" : nm != null && nm.Phase == GamePhase.Hub ? "GÜNDÜZ" : nm != null ? nm.Phase.ToString() : "?")}   Fırtına: {OnOff(StormManager.IsStormy)}   Sis: {OnOff(FogManager.IsFoggy)}   Soğuk: {OnOff(m_ColdOn.Value)}   Tutulma: %{Mathf.RoundToInt(EclipseManager.Amount * 100f)}   SOS: {(SosDirector.Instance != null ? SosDirector.Instance.Phase.ToString() : "-")}", m_Label);
             GUILayout.Label("Kota / ihtar / şafak yok, akçe sınırsız, kendiliğinden olay yok. Olay düğmeleri gerekirse geceyi açar.", m_Label);
 
             GUILayout.Space(6f);
             GUILayout.Label("Ortam", m_Head);
             Row(("Gece / Gündüz", Cmd.NightToggle), ("Fırtına aç/kapa", Cmd.StormToggle));
             Row(("Sis aç/kapa", Cmd.FogToggle), ("Soğuk aç/kapa", Cmd.ColdToggle));
+            Row(("Tutulma aç/kapa", Cmd.EclipseToggle), ("SOS tetikle (telsiz çalar)", Cmd.SosRing)); // [M5] Kör Gece
+            if (GUILayout.Button("SOS: enkazı hemen aç (telsizi atla)", m_Btn)) Send(Cmd.SosAnswer);
+            Row(("Amiral gemisini çağır", Cmd.FinaleFlagship), ("Final perdesi 1: dev dalgalar", Cmd.FinaleAct1)); // [M6] Büyük Final
+            Row(("Final perdesi 2: sis", Cmd.FinaleAct2), ("Final perdesi 3: fırtına", Cmd.FinaleAct3));
 
             GUILayout.Space(6f);
             GUILayout.Label("Olaylar", m_Head);

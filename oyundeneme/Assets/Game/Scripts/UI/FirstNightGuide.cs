@@ -147,8 +147,13 @@ namespace Fener.UI
         }
 
         /// <summary>Her kare: görünürlük, metin, hedef iğnesi.</summary>
+        /// <summary>Publisher 2026-12-03: "Bekçi Talimatı · İlk Gece" fişi kulübe eğitimi ve görevlerle karışıyordu → kapalı.
+        /// Kulübe eğitimi (CabinTutorial) temelleri öğretiyor. Geri açmak için true yap.</summary>
+        public static bool Enabled = false;
+
         public void Update(float dt, TutorialSlipView view, PingView pings, NightManager nm, PlayerController lp)
         {
+            if (!Enabled) { view.Visible = false; return; }
             Hook();
             bool night = nm != null && nm.IsSpawned && nm.Phase == GamePhase.Night;
             int nightNo = nm != null && nm.IsSpawned ? nm.NightNumber : -1;

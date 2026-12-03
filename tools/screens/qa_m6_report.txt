@@ -1,0 +1,17 @@
+M6 sanat 2026-12-03 13:05
+Ship_Flagship mesh sınırları (yerel, ölçeksiz) Center: (0.00, 14.71, -2.03), Extents: (7.74, 21.43, 38.93); üçgen 20039
+Ship_Visual (posta) sınırları Center: (0.00, 4.65, 0.02), Extents: (4.53, 8.85, 23.02)
+  çocuk Hull (0.00, 0.00, 0.00)
+  çocuk DeckLight (0.00, 16.48, -9.60)
+  çocuk DeckLight_Fore (0.00, 13.28, 17.60)
+  çocuk BowSpotlight (0.00, 8.88, 32.56)
+  çocuk BowBeam (0.00, 8.88, 32.48)
+  çocuk SmokeFore (0.00, 22.34, 0.22)
+  çocuk SmokeAft (0.00, 22.34, -9.38)
+  çocuk MastTop_Fore (0.00, 32.16, 23.20)
+  çocuk MastTop_Main (0.00, 36.16, -15.20)
+  çocuk MastTop_Mizzen (0.00, 28.16, -30.40)
+  çocuk Bow (0.00, 7.68, 36.80)
+  çocuk Stern (0.00, 4.80, -36.80)
+  FinalDecor_Dock (0.00, 1.35, -80.50) üçgen 7970
+  FinalDecor_Lighthouse (0.00, 12.00, 70.00) üçgen 12952

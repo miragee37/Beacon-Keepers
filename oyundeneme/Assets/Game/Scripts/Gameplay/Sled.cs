@@ -290,7 +290,18 @@ namespace Fener.Gameplay
             }
             var me = PlayerController.Local;
             if (me != null && IsSpawned && SeatOf(me.OwnerClientId) >= 0) SeatRider.Ensure(me);
+            // [Ses M4–M6] kayma döngüsü: hızla ses/perde (herkeste yerel; kızağı izler). İniş = hay_flump (EndServer).
+            float sp = IsSpawned && CurMode == Mode.Sliding && sled != null ? Mathf.Abs(m_V.Value) : 0f;
+            if (sp > 0.3f)
+            {
+                if (!m_SlideSnd.IsValid || !m_SlideSnd.IsPlaying) m_SlideSnd = Fener.Audio.AudioManager.PlayAttached("sled_slide", sled, true, 0f, 1f);
+                float k = Mathf.Clamp01(sp / 8f);
+                Fener.Audio.AudioManager.SetHandleVolume(m_SlideSnd, Mathf.Lerp(0.35f, 1f, k));
+                Fener.Audio.AudioManager.SetHandlePitch(m_SlideSnd, Mathf.Lerp(0.8f, 1.25f, k));
+            }
+            else if (m_SlideSnd.IsValid) { m_SlideSnd.Stop(0.2f); m_SlideSnd = Fener.Audio.SoundHandle.None; }
         }
+        Fener.Audio.SoundHandle m_SlideSnd;
 
         // ---------------------------------------------------------------- kontrol
         public bool ControlEnabled(int role) => IsComplete && CurMode == Mode.Docked;

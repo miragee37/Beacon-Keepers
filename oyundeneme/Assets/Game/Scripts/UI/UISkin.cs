@@ -17,6 +17,10 @@ namespace Fener.UI
         [Tooltip("[M3] Kazma / balta ikonları")] public Sprite pickaxe, axe;
         [Tooltip("[v0.13] Balık şiş ikonları (Raw, Cooked, Burnt)")] public Sprite[] skewerFish = new Sprite[3];
         [Tooltip("[v0.13] Sucuk şiş ikonları (Raw, Cooked, Burnt)")] public Sprite[] skewerSucuk = new Sprite[3];
+        [Header("[CEP] Küçük eşyalar (envanter yuvası)")]
+        [Tooltip("Yakıt bidonu, dal, odun, sandık anahtarı")] public Sprite canister, branch, log, chestKey;
+        [Tooltip("Değerli eşya ikonları; itemIconKeys ile aynı sırada (Grabbable.PocketKey = prefab'daki Türkçe ad)")] public Sprite[] itemIcons = new Sprite[0];
+        public string[] itemIconKeys = new string[0];
         [Header("Kozmetik")]
         [Tooltip("Şapka ikonları (Kasket, Bere, Kovboy, Korsan, Tavşan Kulağı, Trafik Konisi, Kaptan, Silindir)")] public Sprite[] hats = new Sprite[8];
         [Tooltip("Bekçi portresi")] public Sprite keeper;
@@ -57,6 +61,20 @@ namespace Fener.UI
                 return sp != null ? sp : (arr[0] != null ? arr[0] : null);
             }
             return ToolIcon(t.Type);
+        }
+
+        /// <summary>[CEP] Envanterdeki küçük eşyanın ikonu (yoksa null → HUD baş harf gösterir).</summary>
+        public Sprite ItemIcon(Grabbable g)
+        {
+            if (g == null) return null;
+            if (g.GetComponent<FuelContainer>() != null) return canister;
+            var fw = g.GetComponent<Firewood>();
+            if (fw != null) return fw.IsLog ? (log != null ? log : branch) : branch;
+            string key = g.PocketKey;
+            if (key == "Sandık Anahtarı" && chestKey != null) return chestKey;
+            if (itemIconKeys != null && itemIcons != null)
+                for (int i = 0; i < itemIconKeys.Length && i < itemIcons.Length; i++) if (itemIconKeys[i] == key) return itemIcons[i];
+            return null;
         }
 
         public Sprite Hat(int i) => hats != null && i >= 0 && i < hats.Length ? hats[i] : null;

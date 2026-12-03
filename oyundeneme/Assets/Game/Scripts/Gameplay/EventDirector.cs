@@ -20,7 +20,7 @@ using UnityEngine;
 namespace Fener.Gameplay
 {
     public enum EventSize : byte { Big = 0, Small = 1, Instant = 2 }
-    public enum EventKind : byte { Breakdown = 0, Telegram = 1, Rockfall = 2, FogWave = 3, StormPeak = 4, Lightning = 5, RogueWave = 6, InstallWarning = 7, Other = 8 }
+    public enum EventKind : byte { Breakdown = 0, Telegram = 1, Rockfall = 2, FogWave = 3, StormPeak = 4, Lightning = 5, RogueWave = 6, InstallWarning = 7, Other = 8, Sos = 9 /* [M5] Kör Gece telsiz SOS → enkaz avı */ }
 
     public sealed class EventTicket
     {
@@ -70,6 +70,7 @@ namespace Fener.Gameplay
         [Header("Final")]
         [Tooltip("Posta gemisi geçişinden önce sessizlik (sn)")] [SerializeField] float finalQuietSeconds = 120f;
         [Tooltip("Geçişten sonra sessizliğin sürdüğü ek süre (geçiş penceresinin yarısına eklenir, sn)")] [SerializeField] float finalTail = 5f;
+        [Tooltip("[M6] Büyük Final gecesinde ara posta gemilerinden önce sessizlik (sn); amiral gemisi finalQuietSeconds")] [SerializeField] float finaleMailQuietSeconds = 45f;
         [Header("Güvenlik")]
         [Tooltip("Varsayılan: çalışan talep bu kadar sn sonra slotu bırakır")] [SerializeField] float defaultMaxRun = 300f;
         [Tooltip("Şafağa bu kadar sn kala kuyruk boşaltılır (yeni talep yok)")] [SerializeField] float noneBeforeDawn = 30f;
@@ -166,6 +167,51 @@ namespace Fener.Gameplay
         public static bool TryStartNow(EventKind kind, EventSize size, Func<bool> start, Func<bool> isActive = null, bool allowInFinal = false, float maxRun = -1f)
         {
             return Request(kind, size, start, isActive, 0f, 100, null, allowInFinal, maxRun).Started;
+        }
+
+        /// <summary>[M6] SUNUCU: SENARYO talebi (Büyük Final perdeleri). Zamanı senaryo belirler: sakin pencere / startGap / kuyruk yok,
+        /// BÜYÜK slotu tutar; slotta başka büyük talep çalışıyorsa slotu bırakır (o sistem kendi işini sürdürür, yalnız yeni büyük talep açılmaz).
+        /// Final sessizliğine (allowInFinal değilse), şafak sınırına ve Suppress'e uyar → o an olmazsa Dropped döner (çağıran sonra tekrar dener).</summary>
+        public static EventTicket Scenario(EventKind kind, Func<bool> start, Func<bool> isActive = null, float maxRun = -1f, bool allowInFinal = false)
+        {
+            var t = new EventTicket
+            {
+                Kind = kind, Size = EventSize.Big, start = start, isActive = isActive,
+                maxWait = 0f, priority = 1000, allowInFinal = allowInFinal, State = EventTicket.TicketState.Queued,
+            };
+            if (Suppress && !Bypass) { t.State = EventTicket.TicketState.Dropped; return t; }
+            var d = Ensure();
+            if (d == null || Bypass)
+            {
+                bool ok = SafeStart(t);
+                t.State = ok && d != null ? EventTicket.TicketState.Running : EventTicket.TicketState.Done;
+                if (t.IsRunning) d.Occupy(t, true);
+                return t;
+            }
+            t.maxRun = maxRun > 0f ? maxRun : d.defaultMaxRun;
+            t.queuedAt = d.m_Now;
+            var nm = NightManager.Instance;
+            if ((nm != null && nm.IsNight && nm.SecondsUntilDawn < d.noneBeforeDawn) || (!allowInFinal && d.ComputeFinalQuiet()))
+            { t.State = EventTicket.TicketState.Dropped; return t; }
+            bool started = SafeStart(t);
+            if (!started) { t.State = EventTicket.TicketState.Done; return t; }
+            if (d.m_Big != null && d.m_Big.IsRunning)
+            {
+                Debug.Log($"[FENER] Olay yönetmeni: senaryo {kind} için {d.m_Big.Kind} büyük slotu bıraktı");
+                d.m_Big.State = EventTicket.TicketState.Done;
+            }
+            d.m_Big = null;
+            d.Occupy(t, false);
+            Debug.Log($"[FENER] Olay yönetmeni: SENARYO {kind} başladı");
+            return t;
+        }
+
+        /// <summary>[M6] SUNUCU: önümüzdeki sn boyunca yeni BÜYÜK talep başlamasın (senaryo perdesine yer aç).</summary>
+        public static void HoldBig(float seconds)
+        {
+            var d = Instance;
+            if (d == null || seconds <= 0f) return;
+            d.m_BigFreeAt = Mathf.Max(d.m_BigFreeAt, d.m_Now + seconds);
         }
 
         /// <summary>SUNUCU: anlık tehlike (şimşek, dev dalga) şimdi olabilir mi? true dönerse kaydedildi say.</summary>
@@ -276,13 +322,16 @@ namespace Fener.Gameplay
             var nm = NightManager.Instance;
             if (nm == null || !nm.IsNight) return false;
             float el = nm.NightElapsed;
-            float tail = GameBalance.Current.mailWindowSeconds * 0.5f + finalTail;
+            bool finale = FinaleDirector.IsFinaleIndex(nm.NightIndex);
             foreach (var s in Ship.All)
             {
                 if (s == null || !s.IsSpawned || !s.IsMail || s.PassElapsed <= 0f) continue;
                 if (s.State != ShipState.Sailing) continue;
+                float tail = s.WindowSeconds * 0.5f + finalTail; // [M6] amiral gemisinin penceresi daha uzun
+                // [M6] Büyük Final: tam 2 dk sessizlik amiral gemisinden önce; ara posta gemileri kısa sessizlik (perdelere yer kalsın)
+                float quiet = finale && !s.IsFlagship ? finaleMailQuietSeconds : finalQuietSeconds;
                 float d = s.PassElapsed - el;
-                if (d <= finalQuietSeconds && d >= -tail) return true;
+                if (d <= quiet && d >= -tail) return true;
             }
             return false;
         }

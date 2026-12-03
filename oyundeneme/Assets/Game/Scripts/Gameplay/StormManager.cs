@@ -125,6 +125,36 @@ namespace Fener.Gameplay
 
         /// <summary>SUNUCU: şimdi (uyarılı) yıldırım düşür. lighthouse=false → en yakın ağaç.</summary>
         public void DebugStrikeServer(bool lighthouse) { if (IsServer) BeginStrike(lighthouse); }
+
+        // [M6] Büyük Final perde 3: fırtına ŞİMDİ toplanır → orta → TEPE (senaryo izni hazır) → durgun → orta, gecenin sonuna dek;
+        // amiral gemisi geçişinde mevcut "final tepesi" kuralı (posta gemisi ±) devreye girer.
+        float m_FinaleBusyUntil = -1f;
+        /// <summary>[M6] Final fırtınasının ilk tepesi sürüyor mu (senaryo talebi bu bitince slotu bırakır).</summary>
+        public bool FinaleStormBusy { get { var nm = NightManager.Instance; return m_Stormy.Value && nm != null && nm.IsNight && nm.NightElapsed < m_FinaleBusyUntil; } }
+        /// <summary>[M6] SUNUCU: final fırtınasını başlat (telgrafı FinaleDirector atar). Zaten fırtınalıysa false.</summary>
+        public bool StartFinaleStormServer()
+        {
+            if (!IsServer || !IsSpawned || m_Stormy.Value) return false;
+            var nm = NightManager.Instance;
+            if (nm == null || !nm.IsNight) return false;
+            float el = nm.NightElapsed, dur = Mathf.Max(el + 60f, nm.NightDuration);
+            m_Segs.Clear(); m_Warned.Clear(); m_PeakGranted.Clear(); m_PeakTicket = null; m_PeakTicketIdx = -1; m_FinalShips.Clear();
+            float t = el;
+            void Add(StormPhase ph, float len) { m_Segs.Add(new Seg { ph = ph, a = t, b = t + len }); t += len; }
+            Add(StormPhase.BuildUp, 40f);
+            Add(StormPhase.Moderate, 35f);
+            m_PeakGranted.Add(m_Segs.Count); // tepe senaryonun: yönetmene ayrıca sorulmaz
+            Add(StormPhase.Peak, RandIn(peakSeconds));
+            m_FinaleBusyUntil = t;
+            Add(StormPhase.Lull, RandIn(lullSeconds));
+            Add(StormPhase.Moderate, Mathf.Max(30f, dur + 60f - t));
+            m_StartTold = true; m_FireRainTold = false;
+            m_Cur = Mathf.Max(m_Cur, 0.05f);
+            m_Stormy.Value = true; m_Phase.Value = (byte)StormPhase.BuildUp;
+            m_GustTimer = 8f; m_FlashTimer = 6f; m_StrikeTimer = 30f;
+            Debug.Log("[FENER] Büyük Final: fırtına perdesi başladı");
+            return true;
+        }
         public bool StrikePending => m_StrikeAt >= 0f;
 
         // ---------------------------------------------------------------- yaşam döngüsü
@@ -183,7 +213,7 @@ namespace Fener.Gameplay
 
         void HandleNightEnded(bool success)
         {
-            m_Stormy.Value = false; m_ForceStorm = false; m_ForceIntensity = -1f;
+            m_Stormy.Value = false; m_ForceStorm = false; m_ForceIntensity = -1f; m_FinaleBusyUntil = -1f;
             m_Cur = 0f; m_Intensity.Value = 0f; m_Gust.Value = 0f; m_Phase.Value = 0;
             m_GustT = -1f; m_StrikeAt = -1f;
         }

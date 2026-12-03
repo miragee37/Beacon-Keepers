@@ -78,6 +78,9 @@ namespace Fener.Player
                 if (g == null) return "";
                 if (g.IsSoloHeavyLift) return Loc.T("it.soloHeavy");
                 if (g.RequiresTwo && !g.IsLifted) return Loc.T("it.dropNeedTwo");
+                // [CEP] cepten çekilen eşya: aynı tuş geri koyar
+                var inv = m_Controller != null ? m_Controller.Inventory : null;
+                if (inv != null && g.CanBeThrown && inv.DrawnItem == g && inv.DrawnSlot >= 0) return Loc.F("it.throwDropPocket", inv.DrawnSlot + 1);
                 return Loc.T(g.CanBeThrown ? "it.throwDrop" : "it.drop");
             }
         }

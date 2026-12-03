@@ -108,7 +108,7 @@ namespace Fener.AI
                 m_GuideTarget = FindFuel(target.transform.position);
             }
             if (!lowFuel) m_GuideTarget = null;
-            if (m_GuideTarget != null && (!m_GuideTarget.IsSpawned || m_GuideTarget.IsEmpty || m_GuideTarget.Grabbable.IsHeld)) m_GuideTarget = null;
+            if (m_GuideTarget != null && (!m_GuideTarget.IsSpawned || m_GuideTarget.IsEmpty || m_GuideTarget.Grabbable.IsHeld || m_GuideTarget.Grabbable.IsPocketed)) m_GuideTarget = null;
             if (m_GuideTarget != null && target != null && Vector3.Distance(target.transform.position, m_GuideTarget.transform.position) < 3f) m_GuideTarget = null;
 
             bool guiding = m_GuideTarget != null;

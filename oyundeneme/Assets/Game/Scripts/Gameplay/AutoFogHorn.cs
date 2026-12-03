@@ -126,7 +126,7 @@ namespace Fener.Gameplay
                 float nightLen = nm.NightDuration > 0f ? nm.NightDuration : 1200f;
                 float drain = 1f / Mathf.Max(60f, nightLen * springNightFraction);
                 float cur = m_Tension.Value;
-                float next = Mathf.Max(0f, cur - drain * dt);
+                float next = Mathf.Max(0f, cur - drain * FinaleDirector.FaultRate * dt); // [M6] Büyük Final: yay daha çabuk boşalır
                 // [OLAY YÖNETMENİ] "yay boşalıyor" = KÜÇÜK talep (kurulum uyarısı); izin gelene dek yay eşikte bekler (düdük susmaz)
                 if (!m_LowWarned && next < lowTension && (m_LowTicket == null || m_LowTicket.IsFinished))
                     m_LowTicket = EventDirector.Request(EventKind.InstallWarning, EventSize.Small,

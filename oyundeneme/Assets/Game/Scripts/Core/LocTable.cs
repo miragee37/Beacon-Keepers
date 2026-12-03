@@ -27,6 +27,9 @@ namespace Fener.Core
             FillM4Wood(); // [M4] LocTableWood.cs (ağaç kesme, şömine)
             FillM4Installs(); // [M4] LocTableInstallsM4.cs (jeneratör/lambalar, fişek rampası, ray, kızak, boru arızası)
             FillCabinTutorial(); // [EĞİTİM] LocTableTutorial.cs (kulübe içi eğitim)
+            FillM5Eclipse(); // [M5 kod] LocTableEclipse.cs (Kör Gece, telsiz SOS; sezon 4 gece metinleri) — SONDA kalsın (eski anahtarları ezer)
+            FillBets(); // [İDDİA] LocTableBets.cs (mancınık iddia defteri; yeni anahtarlar, ezmez)
+            FillM6Finale(); // [M6 kod] LocTableFinale.cs (Büyük Final; sezon 5 gece metinleri) — EN SONDA (dört gece metinlerini ezer)
         }
 
         // ================================================================== [M2] istasyon kurulumları + boru hattı + büyük depo
@@ -638,6 +641,7 @@ namespace Fener.Core
             A("chest.name", "Teslim Sandığı", "Delivery Chest");
             A("chest.day", "Teslim Sandığı. Gece açılır.", "Delivery Chest. Opens at night.");
             A("chest.hold", "Teslim Sandığı. Eşyayı içine bırak.", "Delivery Chest. Drop the item inside.");
+            A("chest.deposit", "[E] Teslim et: {0} ({1} akçe)", "[E] Deliver: {0} ({1} gold)"); // [CEP]
             A("chest.tonight", "Teslim Sandığı. Bu gece {0}/{1}.", "Delivery Chest. Tonight {0}/{1}.");
             A("intake.name", "Yakıt Ağzı", "Fuel Intake");
             A("intake.day", "Yakıt Ağzı. Gece dökülür.", "Fuel Intake. Pour at night.");
@@ -679,6 +683,9 @@ namespace Fener.Core
             A("it.lanternOn", "[F] Feneri aç", "[F] Lantern on");
             A("it.invFull", "Envanter dolu ({0})", "Inventory full ({0})");
             A("it.take", "[E] Al: {0}", "[E] Take: {0}");
+            A("it.pocket", "[E] Çantaya al: {0}{1}", "[E] Pocket: {0}{1}"); // [CEP] küçük eşya envantere
+            A("it.throwDropPocket", "[LMB basılı tut] Fırlat   [RMB] Bırak   [{0}] Çantaya", "[LMB hold] Throw   [RMB] Drop   [{0}] Back in bag");
+            A("it.pocketHint","[1-5] Çantadan seç · elde: [E] kullan, [RMB] bırak", "[1-5] Pick from bag · in hand: [E] use, [RMB] drop");
             A("it.value", "({0} akçe)", "({0} gold)");
             A("it.wrenchUse", "[LMB] Vur", "[LMB] Swing");
             A("it.dropNeedTwo", "[RMB] Bırak — sürüklüyorsun, ikinci bekçi tutarsa kalkar", "[RMB] Drop — dragging; a second keeper can lift it");

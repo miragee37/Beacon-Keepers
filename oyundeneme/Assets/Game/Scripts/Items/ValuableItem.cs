@@ -108,6 +108,8 @@ namespace Fener.Items
             var otherGrab = c.rigidbody != null ? c.rigidbody.GetComponent<Grabbable>() : null;
             if (otherGrab != null && !otherGrab.IsHeld && (!otherGrab.SettledSinceReset || Time.time - otherGrab.LastSettleResetTime < 3f)) return;
             if (m_Grab.Body != null && m_Grab.Body.IsSleeping()) return;
+            // [CEP/DÜŞME FIX] elde taşınırken duvara/kapıya/ağaca sürtünme ("durduk yere -akçe") sayılmaz; yalnız gerçekten sert çarpma
+            if (m_Grab.IsHeld && speed < 7f) return;
             float own = m_Grab.PreImpactVelocity.magnitude;
             if (own < 2.5f) return;
             var otherRb = c.rigidbody;

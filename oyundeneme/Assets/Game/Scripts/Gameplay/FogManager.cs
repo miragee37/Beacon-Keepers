@@ -99,6 +99,21 @@ namespace Fener.Gameplay
         /// <summary>SUNUCU test kancası: sis dalgasını şimdi başlat.</summary>
         public void DebugStartWaveServer(bool taster) { if (IsServer) StartWaveServer(taster); }
 
+        // [M6] Büyük Final perde 2: sis seti adayı kaplar (gece sisi + tam dalga, düdük gerekir), dalga çekilince sis de kalkar.
+        float m_FinaleFogT0 = -1f, m_FinaleFogFade;
+        /// <summary>[M6] Final sisi sürüyor mu (sunucu).</summary>
+        public bool FinaleFogActive => m_FinaleFogT0 >= 0f;
+        /// <summary>[M6] SUNUCU: final sis perdesini başlat (telgrafı FinaleDirector atar). Zaten sisliyse yalnız dalga.</summary>
+        public bool StartFinaleFogServer()
+        {
+            if (!IsServer || !IsSpawned || m_WaveT >= 0f) return false;
+            var nm = NightManager.Instance;
+            if (nm == null || !nm.IsNight) return false;
+            if (!m_Foggy.Value) { m_FinaleFogT0 = nm.NightElapsed; m_FinaleFogFade = 0f; m_Foggy.Value = true; m_StartTold = true; m_WarnedShips.Clear(); }
+            StartWaveServer(false);
+            return true;
+        }
+
         // ---------------------------------------------------------------- yaşam döngüsü
         void Awake() { Instance = this; m_Horn = GetComponent<FogHornCrank>(); }
 
@@ -139,6 +154,7 @@ namespace Fener.Gameplay
             }
             if (m_ForceFog) fog = true;
             m_Foggy.Value = fog;
+            m_FinaleFogT0 = -1f; // [M6]
             m_Base.Value = 0f; m_Wave.Value = 0f;
             m_LastHorn.Value = -1000.0;
             m_WaveDone = false; m_WaveT = -1f; m_StartTold = false;
@@ -148,7 +164,7 @@ namespace Fener.Gameplay
 
         void HandleNightEnded(bool success)
         {
-            m_Foggy.Value = false; m_ForceFog = false;
+            m_Foggy.Value = false; m_ForceFog = false; m_FinaleFogT0 = -1f;
             m_Base.Value = 0f; m_Wave.Value = 0f; m_WaveT = -1f;
             m_WaveWraiths.Clear(); m_WarnedShips.Clear();
         }
@@ -173,6 +189,12 @@ namespace Fener.Gameplay
                 // gece sisi: ilk ~2 dk'da koyulaşır, gece ilerledikçe hafifçe artar (0.85 → 1)
                 float b = Mathf.SmoothStep(0f, 1f, el / Mathf.Max(1f, fogRampSeconds)) * Mathf.Lerp(0.85f, 1f, el / dur);
                 if (m_ForceFog) b = 1f;
+                if (m_FinaleFogT0 >= 0f && !m_ForceFog) // [M6] final sisi: 25 sn'de gelir, dalga bitince 30 sn'de kalkar
+                {
+                    b = Mathf.SmoothStep(0f, 1f, (el - m_FinaleFogT0) / 25f);
+                    if (m_WaveT < 0f) { m_FinaleFogFade += dt / 30f; b *= 1f - Mathf.Clamp01(m_FinaleFogFade); }
+                    if (m_FinaleFogFade >= 1f) { m_FinaleFogT0 = -1f; m_Foggy.Value = false; b = 0f; m_LastHorn.Value = -1000.0; }
+                }
                 WriteIfChanged(m_Base, b);
                 ShipWarnings(nm, dt);
             }

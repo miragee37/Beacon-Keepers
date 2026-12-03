@@ -83,7 +83,9 @@ namespace Fener.UI
             switch (i)
             {
                 case CabinTutorial.SMove: return Loc.T("ctut.move");
-                case CabinTutorial.SThrow: return Loc.T(held != null ? "ctut.throwHeld" : "ctut.throw");
+                case CabinTutorial.SThrow:
+                    if (held == null && lp != null && lp.Inventory != null && lp.Inventory.HasPocketed<Firewood>()) return Loc.T("ctut.pocketed"); // [CEP]
+                    return Loc.T(held != null ? "ctut.throwHeld" : "ctut.throw");
                 case CabinTutorial.SHeavy:
                     if (held != null && held.RequiresTwo) return Loc.T(held.IsSoloHeavyLift ? "ctut.heavySoloHeld" : held.HolderCount >= 2 ? "ctut.heavyPairHeld" : "ctut.heavyDrag");
                     return Loc.T(Grabbable.NoHelperAvailable ? "ctut.heavySolo" : "ctut.heavyPair");
@@ -136,7 +138,7 @@ namespace Fener.UI
             Firewood best = null; float bd = float.MaxValue;
             foreach (var w in Firewood.All)
             {
-                if (w == null || w.Grabbable == null || !w.Grabbable.IsSpawned || w.Grabbable.IsHeld) continue;
+                if (w == null || w.Grabbable == null || !w.Grabbable.IsSpawned || w.Grabbable.IsHeld || w.Grabbable.IsPocketed) continue;
                 float d = (w.transform.position - me).sqrMagnitude;
                 if (d < bd) { bd = d; best = w; }
             }

@@ -27,6 +27,7 @@ Material:
     m_Floats:
     - _CloudCover: 0.45
     - _CloudSpeed: 0.004
+    - _Eclipse: 0
     - _Exposure: 1
     - _HorizonHaze: 0.85
     - _MoonSize: 0.035
@@ -39,6 +40,7 @@ Material:
     - _DuskGlow: {r: 1, g: 0.62, b: 0.29999998, a: 1}
     - _DuskHorizon: {r: 0.97999996, g: 0.52, b: 0.33999997, a: 1}
     - _DuskZenith: {r: 0.15999997, g: 0.19999996, b: 0.41999996, a: 1}
+    - _EclipseColor: {r: 0.62, g: 0.13, b: 0.06, a: 1}
     - _MoonColor: {r: 2.2, g: 2.3, b: 2.6, a: 1}
     - _MoonDir: {r: 0.35963607, g: 0.6427876, b: 0.676377, a: 0}
     - _NightCloudColor: {r: 0.035, g: 0.044999972, b: 0.079999976, a: 1}

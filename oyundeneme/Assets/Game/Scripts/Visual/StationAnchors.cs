@@ -1,4 +1,4 @@
-// [M2 sanat] Kamp ateşi, dal/odun noktaları, yakıt boru hattı (5 kazık), büyük depo, kit sandığı, varil mancınığı ve yakalama ağı
+﻿// [M2 sanat] Kamp ateşi, dal/odun noktaları, yakıt boru hattı (5 kazık), büyük depo, kit sandığı, varil mancınığı ve yakalama ağı
 // için dünya koordinatları. Editördeki StationGen (mesh/prefab) ve IslandLayout (yerleşim) BU tabloyu kullanır; oynanış kodu da aynı
 // tablodan okur (ağ objelerini bu noktalara koyar). Tüm değerler metre; yaw = derece (Y ekseni, 0 = +Z).
 using System.Collections.Generic;
@@ -557,5 +557,149 @@ namespace Fener.Visual
             }
             return d;
         }
+
+        // ================================================================ [M5 sanat] Gece 4 "Kör Gece": TELSİZ KULÜBESİ + ENKAZ AVI
+        // Şema: docs/progress/README.md "M5 sanat". Kulübe ve enkazlar ADANIN KALICI SAHNE OBJESİ (IslandLayout her sahnede koyar; ağ objesi değil).
+        // Kod: etkileşimi RadioUsePos'a kendi ağ objesiyle koyar ya da sahnede adla bulur (RadioHutName → "RadioSet/RadioDial", "RadioUse").
+        // Enkazlar: sahnede "WreckSite_i" (i = 0..WreckSiteCount-1), çocukları "LootSpot_k" (k = 0..LootSpotsPerSite-1). SetActive ile gizlenebilir.
+        public const string RadioHutName = "RadioHut", RadioUseName = "RadioUse", RadioSetName = "RadioSet", RadioDialName = "RadioDial";
+        public const string WreckSitePrefix = "WreckSite_", LootSpotPrefix = "LootSpot_";
+        /// <summary>Değerli eşya görselleri (Prefabs/Environment/Visual/…; pivot = sınır kutusu merkezi, kökte collider YOK — PrefabFactory ekler).</summary>
+        public static readonly string[] M5ValuableVisuals = { "Item_SilverCompass", "Item_ShipBell", "Item_SpyglassBrass", "Item_GoldIngotCrate" };
+
+        // ---- TELSİZ KULÜBESİ — batı patikasından (kavşak → enkaz kumsalı) ~18 m güneye sapan ormanlık köşe; taş basamaklı iz patikadan kapıya.
+        // Kök = zemin (merkez); yerel +Z = ön (kapı), kapı patikaya bakar. Taban yamaçta kazıklar üstünde (RadioHutFloorLocal).
+        public static Vector3 RadioHutPos => G(-45f, -29f);
+        /// <summary>İzin ana patikadan ayrıldığı nokta (patika 2 üstü; küçük işaret direği burada).</summary>
+        public static Vector3 RadioTrailStart => G(-42.6f, -10.6f);
+        public static float RadioHutYaw => YawTo(RadioHutPos, RadioTrailStart);
+        public const float RadioHutWidth = 3.4f, RadioHutDepth = 2.8f, RadioHutFrontH = 2.35f, RadioHutBackH = 2.8f;
+        public const float RadioDoorX = 0.45f, RadioDoorWidth = 1.1f, RadioDoorHeight = 2.05f;
+        /// <summary>Taban üstü (köke göre yerel y): dört köşenin en yüksek zemini + 0.22.</summary>
+        public static float RadioHutFloorLocal
+        {
+            get
+            {
+                Vector3 r = RadioHutPos; Quaternion q = Quaternion.Euler(0f, RadioHutYaw, 0f); float m = -9f;
+                for (int sx = -1; sx <= 1; sx++) for (int sz = -1; sz <= 1; sz++)
+                    { Vector3 w = r + q * new Vector3(sx * (RadioHutWidth * 0.5f + 0.1f), 0f, sz * (RadioHutDepth * 0.5f + 0.1f)); m = Mathf.Max(m, IslandShape.MeshHeight(w.x, w.z)); }
+                return m - r.y + 0.22f;
+            }
+        }
+        /// <summary>Telsiz cihazı (masa üstü, arka duvar) yerel tabanı; cihazın önü yerel +Z (kapıya).</summary>
+        public static Vector3 RadioSetLocal => new Vector3(-0.45f, RadioHutFloorLocal + 0.8f, -RadioHutDepth * 0.5f + 0.42f);
+        /// <summary>Kadran merkezi (RadioSet yereli). İbre RadioDial yerel Z ekseni etrafında döner (0° = yukarı, ±70° tarama).</summary>
+        public static readonly Vector3 RadioDialLocalInSet = new Vector3(-0.1f, 0.24f, 0.176f);
+        public const float RadioDialSweep = 70f;
+        /// <summary>Oyuncunun telsiz başında duracağı nokta (yerel); bakış -Z (cihaza).</summary>
+        public static Vector3 RadioUseLocal => new Vector3(-0.45f, RadioHutFloorLocal, -0.25f);
+        public static Vector3 RadioHutWorld(Vector3 local) => RadioHutPos + Quaternion.Euler(0f, RadioHutYaw, 0f) * local;
+        public static Vector3 RadioSetPos => RadioHutWorld(RadioSetLocal);
+        public static Vector3 RadioUsePos => RadioHutWorld(RadioUseLocal);
+        public static float RadioUseYaw => RadioHutYaw + 180f;
+        /// <summary>Anten direği (kulübenin sol-arka köşesi dışında) yerel tabanı + yüksekliği; tepede kırmızı lamba ("Antenna/MastLight").</summary>
+        public static readonly Vector3 RadioMastLocalXZ = new Vector3(-RadioHutWidth * 0.5f - 0.9f, 0f, -0.7f);
+        public const float RadioMastHeight = 7.6f;
+        public static Vector3 RadioMastTop { get { Vector3 b = RadioHutWorld(RadioMastLocalXZ); return G(b.x, b.z) + Vector3.up * RadioMastHeight; } }
+
+        // ---- ENKAZ AVI — kıyıda 4 küçük gemi enkazı yığını (kıyı çizgisi bulunur: kumsal + sığ su). Kök = su kıyısı; yerel +Z = KARAYA.
+        // LootSpot'lar KURU kumda (zemin > 0.5 m; OceanBounds "y < 0.15 = suda" saymasın).
+        public static readonly float[] WreckSiteAngles = { 150f, 228f, 312f, 24f };   // ada merkezinden açı (derece, +X'ten +Z'ye)
+        public static int WreckSiteCount => WreckSiteAngles.Length;
+        public const int LootSpotsPerSite = 3;
+        static readonly float[] s_LootX = { -2.1f, 0.3f, 2.4f };
+        static Vector3[] s_WreckPos; static float[] s_WreckYaw; static Vector3[] s_Loot;
+        public static Vector3 WreckSitePos(int i) { EnsureWrecks(); return s_WreckPos[i]; }
+        public static float WreckSiteYaw(int i) { EnsureWrecks(); return s_WreckYaw[i]; }
+        public static Vector3 LootSpotPos(int site, int k) { EnsureWrecks(); return s_Loot[site * LootSpotsPerSite + k]; }
+        /// <summary>Tüm LootSpot'lar (site sırasıyla, site başına LootSpotsPerSite).</summary>
+        public static Vector3[] AllLootSpots { get { EnsureWrecks(); return (Vector3[])s_Loot.Clone(); } }
+        public static Vector3 WreckWorld(int i, Vector3 local) { EnsureWrecks(); return s_WreckPos[i] + Quaternion.Euler(0f, s_WreckYaw[i], 0f) * local; }
+
+        static bool FindBeach(float deg, out Vector3 root)
+        {
+            float a = deg * Mathf.Deg2Rad; Vector2 dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+            root = Vector3.zero;
+            for (float r = 55f; r < 135f; r += 0.5f)
+            {
+                Vector2 p = dir * r;
+                if (IslandShape.MeshHeight(p.x, p.y) > -0.05f) continue;
+                Vector2 q = dir * (r + 0.5f);
+                root = new Vector3(q.x, IslandShape.MeshHeight(q.x, q.y), q.y);
+                Vector2 inl = dir * (r - 7f), sea = dir * (r + 3.5f);
+                float hi = IslandShape.MeshHeight(inl.x, inl.y), hs = IslandShape.MeshHeight(sea.x, sea.y);
+                return hi > 0.45f && hi < 3.4f && hs > -1.8f;   // yumuşak kumsal + sığ su (uçurum değil)
+            }
+            return false;
+        }
+
+        static void EnsureWrecks()
+        {
+            if (s_WreckPos != null) return;
+            int n = WreckSiteAngles.Length;
+            var pos = new Vector3[n]; var yaw = new float[n]; var loot = new Vector3[n * LootSpotsPerSite];
+            for (int i = 0; i < n; i++)
+            {
+                Vector3 first = Vector3.zero; bool ok = false;
+                for (int t = 0; t < 15 && !ok; t++)
+                {
+                    float deg = WreckSiteAngles[i] + ((t + 1) / 2) * 3f * (t % 2 == 1 ? 1f : -1f);
+                    ok = FindBeach(deg, out var root);
+                    if (t == 0) first = root;
+                    if (ok) first = root;
+                }
+                pos[i] = first;
+                yaw[i] = Mathf.Atan2(-first.x, -first.z) * Mathf.Rad2Deg;   // +Z karaya (ada merkezine)
+                Quaternion q = Quaternion.Euler(0f, yaw[i], 0f);
+                for (int k = 0; k < LootSpotsPerSite; k++)
+                {
+                    Vector3 w = first;
+                    for (float z = 4.2f; z < 18f; z += 0.4f)
+                    {
+                        w = first + q * new Vector3(s_LootX[k], 0f, z + (k == 1 ? 0.8f : 0f));
+                        if (IslandShape.MeshHeight(w.x, w.z) > 0.55f) break;
+                    }
+                    loot[i * LootSpotsPerSite + k] = G(w.x, w.z);
+                }
+            }
+            s_WreckYaw = yaw; s_Loot = loot; s_WreckPos = pos;
+        }
+
+        /// <summary>M5 alanlarına (yarıçap düşülmüş) uzaklık; &lt; 0 = içinde (doğa temizliği).</summary>
+        public static float M5ClearDistance(float x, float z)
+        {
+            var p = new Vector2(x, z);
+            float d = (p - XZ(RadioHutPos)).magnitude - 3.6f;
+            d = Mathf.Min(d, (p - XZ(RadioHutWorld(RadioMastLocalXZ))).magnitude - 1.6f);
+            d = Mathf.Min(d, SegDist(p, XZ(RadioHutPos), XZ(RadioTrailStart)) - 1.1f);
+            for (int i = 0; i < WreckSiteCount; i++)
+            {
+                d = Mathf.Min(d, (p - XZ(WreckSitePos(i))).magnitude - 4.5f);
+                for (int k = 0; k < LootSpotsPerSite; k++) d = Mathf.Min(d, (p - XZ(LootSpotPos(i, k))).magnitude - 1.2f);
+            }
+            return d;
+        }
+
+        // ================================================================ [M6 sanat] Gece 5 "Büyük Final": AMİRAL GEMİSİ + FİNAL SÜSÜ
+        // Şema: docs/progress/README.md "M6 sanat".
+        // Gemi: Prefabs/Environment/Visual/Ship_Flagship — Ship_Visual ile AYNI sözleşme: pivot = su hattı (gövde ortası), +Z = pruva,
+        // İLK çocuk "Hull" (MeshFilter; PrefabFactory sınırları buradan okur), "DeckLight" (Point). Mesh posta gemisinin 1.6 katı
+        // (posta gemisi gibi Ship kökü 1.3 ölçeklenirse oran korunur; ek ölçek GEREKMEZ).
+        public const string FlagshipVisualName = "Ship_Flagship";
+        public const float FlagshipScaleVsMail = 1.6f;
+        public const string FlagshipHullName = "Hull", FlagshipDeckLightName = "DeckLight", FlagshipDeckLightForeName = "DeckLight_Fore";
+        /// <summary>Pruva projektörü: Spot ışığı (açık, +Z'ye hafif aşağı) ve hacim konisi (Mat_LightBeam, açık). Kod istersen SetActive / enabled ile söndürür.</summary>
+        public const string FlagshipSpotlightName = "BowSpotlight", FlagshipBeamName = "BowBeam";
+        /// <summary>Boş noktalar: baca ağızları (duman buradan), direk tepeleri (tepe feneri), pruva ucu, kıç.</summary>
+        public const string FlagshipSmokeForeName = "SmokeFore", FlagshipSmokeAftName = "SmokeAft";
+        public static readonly string[] FlagshipMastTopNames = { "MastTop_Fore", "MastTop_Main", "MastTop_Mizzen" };
+        public const string FlagshipBowName = "Bow", FlagshipSternName = "Stern";
+
+        // Final süsü: adanın KALICI sahne objesi (IslandLayout her sahnede koyar, ağ objesi değil), VARSAYILAN KAPALI (SetActive(false)).
+        // Bulma: GameObject.Find(M6GroupPath)?.transform.Find(FinalDecorName) (kök kapalı olduğu için doğrudan Find bulmaz) → SetActive(true).
+        // Çocuklar (ikisi de açık; kök açılınca görünür): FinalDecor_Dock (iskele flama dizileri + ampuller), FinalDecor_Lighthouse (balkon çelengi, bayrak dizileri, kapı üstü çelenk).
+        public const string M6GroupPath = "Props/M6", FinalDecorName = "FinalDecor";
+        public const string FinalDecorDockName = "FinalDecor_Dock", FinalDecorLighthouseName = "FinalDecor_Lighthouse";
+        public static string FinalDecorPath => M6GroupPath + "/" + FinalDecorName;
     }
 }

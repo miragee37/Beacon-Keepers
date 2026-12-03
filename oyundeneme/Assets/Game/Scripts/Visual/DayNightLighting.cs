@@ -89,6 +89,7 @@ namespace Fener.Visual
 
         void Update()
         {
+            if (Application.isPlaying) EclipseVisual.Tick(Time.deltaTime); // [M5 sanat]
             if (_target >= 0f)
             {
                 nightBlend = Mathf.MoveTowards(nightBlend, _target, _speed * Time.deltaTime);
@@ -145,6 +146,7 @@ namespace Fener.Visual
                 waterMaterial.SetColor(ReflectId, Color.Lerp(waterReflectDusk, waterReflectNight, t));
             if (nightVolume != null) nightVolume.weight = t;
             if (duskVolume != null) duskVolume.weight = 1f - t;
+            EclipseVisual.Modulate(mainLight, sky, waterMaterial, t); // [M5 sanat] ay tutulması (0 = etkisiz)
         }
     }
 }

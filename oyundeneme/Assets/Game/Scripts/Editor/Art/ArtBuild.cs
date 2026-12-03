@@ -40,6 +40,8 @@ namespace Fener.EditorTools.Art
             StationGen.Build(); // [M2 sanat]
             M3Gen.Build();      // [M3 sanat]
             M4Gen.Build();      // [M4 sanat]
+            M5Gen.Build();      // [M5 sanat] telsiz kulübesi, enkaz yığınları, değerli eşyalar
+            M6Gen.Build();      // [M6 sanat] amiral gemisi + final süsü
             ItemsGen.Build();
             CharactersGen.Build();
             CreaturesGen.Build();

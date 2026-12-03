@@ -145,7 +145,7 @@ namespace Fener.UI
                 case St.Done:
                     m_Timer += dt;
                     if (m_Data.seasonCompleted && !m_SeasonShown && m_Timer > 1.4f && seasonLetter != null && !demo)
-                    { m_SeasonShown = true; seasonLetter.ShowSeason(); }
+                    { m_SeasonShown = true; seasonLetter.ShowSeason(m_Data.SeasonStatsText); } // [M6] final metni + sezon istatistiği
                     // [DEMO] 3. gecenin raporundan sonra "Demo sonu" mektubu
                     // [A-LİSTESİ] başarısız 3. gece demo bitirmez: aynı gece tekrar oynanır
                     if (!m_Data.fired && m_Data.success && Demo.EndsAfter(m_Data.NightNumber) && !m_SeasonShown && m_Timer > 1.4f && seasonLetter != null && !demo)

@@ -403,6 +403,18 @@ namespace Fener.DebugTools
                 Log($"tutma denemesi {attempt}: ipucu '{Me.Interactor.CurrentPrompt}', mesafe {Vector3.Distance(Me.transform.position, g.transform.position):F1}");
                 yield return Tap(Key.E);
                 yield return new WaitForSeconds(0.6f);
+                // [CEP] küçük eşya çantaya girdiyse (elde alet varken) yuvasını seç → ele gelir
+                if (!Me.Carry.IsCarrying && Me.Inventory != null)
+                {
+                    int ps = Me.Inventory.PocketSlotOf(g);
+                    if (ps >= 0)
+                    {
+                        Log($"çantada (yuva {ps + 1}) → seçiliyor");
+                        if (Me.Inventory.SelectedSlot == ps) Me.Inventory.RequestDraw(ps); else Me.Inventory.Select(ps);
+                        yield return new WaitForSeconds(0.6f);
+                        if (Me.Carry.IsCarrying) break;
+                    }
+                }
                 if (!Me.Carry.IsCarrying) yield return WalkTo(g.transform.position, 1.0f, 4f);
             }
             Log(Me.Carry.IsCarrying ? $"TAŞIYOR: {Me.Carry.HeldItem?.DisplayName}" : "tutamadı");

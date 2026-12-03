@@ -353,8 +353,8 @@ namespace Fener.Gameplay
             {
                 m_FallT[i] = 0f;
                 Apply(i);
-                Sfx.Play("catapult_creak", ChopPoint(i), 1f, 0.55f);
-                Sfx.Play("bush_rustle", ChopPoint(i) + Vector3.up * 4f, 0.8f, 0.8f);
+                Sfx.Play("tree_crack", ChopPoint(i), 1f, Mathf.Clamp(1.9f / Mathf.Max(0.2f, fallTime), 0.8f, 1.25f)); // [Ses M4–M6] lif inlemesi → çatırtı → kırılma
+                Sfx.Play("bush_rustle", ChopPoint(i) + Vector3.up * 4f, 0.6f, 0.8f);
                 return;
             }
             Apply(i);
@@ -391,9 +391,8 @@ namespace Fener.Gameplay
                     Vector3 c = WoodSpawnPos(i, 1);
                     ParticlePresets.SpawnBreakBurst(c, new Color(0.55f, 0.5f, 0.4f), 30);
                     ParticlePresets.SpawnBreakBurst(WoodSpawnPos(i, 2) + Vector3.up * 0.5f, new Color(0.25f, 0.42f, 0.25f), 24);
-                    Sfx.Play("impact_wood", c, 1f, 0.45f);
-                    Sfx.Play("rock_break", c, 0.55f, 0.6f);
-                    Sfx.Play("bush_rustle", WoodSpawnPos(i, 2), 1f, 0.7f);
+                    Sfx.Play("tree_fall", c); // [Ses M4–M6] gövde yere: gümbürtü + dal kırılması + yaprak
+                    Sfx.Play("bush_rustle", WoodSpawnPos(i, 2), 0.8f, 0.7f);
                     ShakeNear(c, 22f, 0.5f);
                 }
             }

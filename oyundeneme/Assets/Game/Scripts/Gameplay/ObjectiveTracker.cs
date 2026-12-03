@@ -101,8 +101,9 @@ namespace Fener.Gameplay
             // [POSTA] gecenin ana hedefi: posta gemisi (saat + yaklaşınca saniye geri sayımı)
             Ship mail = null;
             foreach (var s in Ship.All) if (s != null && s.IsMail && s.State == ShipState.Sailing && (mail == null || s.EtaSeconds < mail.EtaSeconds)) mail = s; // [M1] Gece 3: en yakın gemi
-            if (nm.Mail == MailState.Scheduled && (mail == null || !mail.IsApproaching)) Add("mail", Loc.F("obj.mail", nm.MailClockText), ObjectiveUrgency.Info);
-            else if (mail != null && mail.IsApproaching) Add("mail", Loc.F("obj.mailNear", Mathf.CeilToInt(mail.EtaSeconds)), ObjectiveUrgency.Warning, mail.transform.position);
+            bool flag = mail != null && mail.IsFlagship; // [M6] Büyük Final: sıradaki gemi amiral gemisiyse ayrı yazı
+            if (nm.Mail == MailState.Scheduled && (mail == null || !mail.IsApproaching)) Add("mail", Loc.F(flag ? "obj.flag" : "obj.mail", nm.MailClockText), ObjectiveUrgency.Info);
+            else if (mail != null && mail.IsApproaching) Add("mail", Loc.F(flag ? "obj.flagNear" : "obj.mailNear", Mathf.CeilToInt(mail.EtaSeconds)), ObjectiveUrgency.Warning, mail.transform.position);
             else if (nm.Mail == MailState.Passed) Add("mail", Loc.T("obj.mailDone"), ObjectiveUrgency.Done);
 
             // [M3] sis: gemi geçerken sis düdüğü çalınmalı

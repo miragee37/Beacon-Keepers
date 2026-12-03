@@ -637,6 +637,196 @@ namespace Fener.EditorTools.Art
             Debug.Log("[FENER] WorldQA M4 bitti\n" + rep);
         }
 
+        /// <summary>[M5 sanat] Batch: -executeMethod Fener.EditorTools.Art.WorldQA.RunM5 -Graphics → tools/screens/qa_m5_*.png + qa_m5_report.txt</summary>
+        public static void RunM5()
+        {
+            int code = 0;
+            try { DoM5(); }
+            catch (Exception e) { Debug.LogError("[FENER] WorldQA M5 failed: " + e); code = 1; }
+            finally { EclipseVisual.Reset(); var sky = AssetDatabase.LoadAssetAtPath<Material>(ArtIO.MaterialsRoot + "/Mat_Sky.mat"); if (sky != null && sky.HasProperty("_Eclipse")) { sky.SetFloat("_Eclipse", 0f); AssetDatabase.SaveAssets(); } }
+            if (Application.isBatchMode) EditorApplication.Exit(code);
+        }
+
+        static void DoM5()
+        {
+            ShaderUtil.allowAsyncCompilation = false;
+            QualitySettings.SetQualityLevel(1, true);
+            Directory.CreateDirectory(OutDir);
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var rig = Inst(ArtIO.EnvPrefabRoot + "/Lighting_Rig.prefab", Vector3.zero, Quaternion.identity);
+            var dnl = rig.GetComponent<DayNightLighting>();
+            RenderSettings.skybox = ArtMaterials.Get("Mat_Sky") ?? AssetDatabase.LoadAssetAtPath<Material>(ArtIO.MaterialsRoot + "/Mat_Sky.mat");
+            var root = new GameObject("Island").transform;
+            IslandLayout.Populate(root, 1, true);
+            var m5 = root.Find("Props/M5");
+            var hut = m5 != null ? m5.Find(StationAnchors.RadioHutName) : null;
+            void Lights(bool on)
+            {
+                if (hut == null) return;
+                hut.Find("RadioSet/DialGlow").gameObject.SetActive(on);
+                hut.Find("RadioSet/RadioLight").GetComponent<Light>().enabled = on;
+                hut.Find("Antenna/MastTop/MastLightGlow").gameObject.SetActive(on);
+                hut.Find("Antenna/MastTop/MastLight").GetComponent<Light>().enabled = on;
+                hut.Find("HutLamp").GetComponent<Light>().enabled = on;
+            }
+            if (hut != null) hut.Find("RadioSet/" + StationAnchors.RadioDialName).localRotation = Quaternion.Euler(0, 0, -40f);
+            string V = ArtIO.EnvPrefabRoot + "/Visual/";
+            var actors = new GameObject("QA_Items").transform;
+            var items = StationAnchors.M5ValuableVisuals;
+            Vector3 lp = StationAnchors.LootSpotPos(0, 1);
+            for (int i = 0; i < items.Length; i++)
+            {
+                var go = Inst(V + items[i] + ".prefab", Vector3.zero, Quaternion.identity, actors);
+                var r = go.GetComponent<Renderer>(); if (r == null) continue;
+                Vector3 p = StationAnchors.RadioHutWorld(new Vector3(-1.6f + i * 0.9f, 0f, StationAnchors.RadioHutDepth * 0.5f + 2.6f));
+                p.y = IslandShape.MeshHeight(p.x, p.z) + r.bounds.extents.y + 0.02f;
+                go.transform.position = p; go.transform.rotation = Quaternion.Euler(0, StationAnchors.RadioHutYaw + 180f, 0);
+            }
+            // enkaz 0: LootSpot'lara örnek eşyalar
+            for (int k = 0; k < StationAnchors.LootSpotsPerSite; k++)
+            {
+                var go = Inst(V + items[k % items.Length] + ".prefab", Vector3.zero, Quaternion.identity, actors);
+                var r = go.GetComponent<Renderer>(); if (r == null) continue;
+                go.transform.position = StationAnchors.LootSpotPos(0, k) + Vector3.up * (r.bounds.extents.y + 0.03f);
+            }
+            Physics.SyncTransforms();
+            foreach (var ps in UnityEngine.Object.FindObjectsByType<ParticleSystem>(FindObjectsSortMode.None)) ps.Simulate(3f, true, true);
+
+            var camGo = new GameObject("QACam");
+            var cam = camGo.AddComponent<Camera>();
+            cam.allowHDR = true; cam.nearClipPlane = 0.05f; cam.farClipPlane = 900f;
+            var data = camGo.AddComponent<UniversalAdditionalCameraData>();
+            data.renderPostProcessing = true; data.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            void Shot(string name, Vector3 pos, Vector3 look, float fov = 50f, float phase = 0f, float eclipse = 0f)
+            {
+                dnl.SetPhase(phase);
+                EclipseVisual.SetAmount(eclipse); dnl.Apply();
+                cam.transform.position = pos; cam.transform.LookAt(look); cam.fieldOfView = fov;
+                RenderTo(cam, Path.Combine(OutDir, "qa_m5_" + name + ".png"));
+            }
+            Vector3 H(Vector3 l) => StationAnchors.RadioHutWorld(l);
+            float fl = StationAnchors.RadioHutFloorLocal;
+            Shot("hut_front", H(new Vector3(2.8f, fl + 1.6f, 6.5f)), H(new Vector3(-0.3f, fl + 1.4f, 0f)), 58f);
+            Shot("hut_back_mast", H(new Vector3(-6.5f, 2.5f, -5.5f)), H(new Vector3(-1.5f, 3.5f, 0f)), 62f);
+            Shot("hut_interior", H(new Vector3(0.9f, fl + 1.55f, 1.15f)), StationAnchors.RadioSetPos + Vector3.up * 0.15f, 62f);
+            Shot("radio_close", H(new Vector3(-0.3f, fl + 1.25f, -0.35f)), StationAnchors.RadioSetPos + Vector3.up * 0.2f, 45f);
+            Shot("trail", StationAnchors.RadioTrailStart + new Vector3(0f, 2.2f, 0f) + (StationAnchors.RadioTrailStart - StationAnchors.RadioHutPos).normalized * 3f, StationAnchors.RadioHutPos + Vector3.up * 1.2f, 60f);
+            Shot("items", H(new Vector3(0f, 1.6f, StationAnchors.RadioHutDepth * 0.5f + 4.6f)), H(new Vector3(-0.2f, 0.2f, StationAnchors.RadioHutDepth * 0.5f + 2.6f)), 50f);
+            for (int i = 0; i < StationAnchors.WreckSiteCount; i++)
+            {
+                Vector3 w = StationAnchors.WreckSitePos(i);
+                Shot("wreck_" + i, StationAnchors.WreckWorld(i, new Vector3(4.5f, 3.2f, 6.5f)), w + Vector3.up * 0.6f + (StationAnchors.WreckWorld(i, Vector3.forward) - w), 58f);
+            }
+            Lights(true);
+            Vector3 skyFrom = StationAnchors.RadioHutWorld(new Vector3(3f, 2f, 7f));
+            Vector3 moonDir = -(Quaternion.Euler(dnl.NightPreset.lightEuler) * Vector3.forward);
+            Shot("night_normal", skyFrom, skyFrom + moonDir * 50f + Vector3.down * 8f, 70f, 1f, 0f);
+            Shot("night_eclipse", skyFrom, skyFrom + moonDir * 50f + Vector3.down * 8f, 70f, 1f, 1f);
+            Shot("hut_eclipse", H(new Vector3(2.8f, fl + 1.6f, 6.5f)), H(new Vector3(-0.3f, fl + 1.4f, 0f)), 58f, 1f, 1f);
+            Shot("hut_night", H(new Vector3(2.8f, fl + 1.6f, 6.5f)), H(new Vector3(-0.3f, fl + 1.4f, 0f)), 58f, 1f, 0f);
+            Shot("wreck_0_eclipse", StationAnchors.WreckWorld(0, new Vector3(4.5f, 3.2f, 6.5f)), StationAnchors.WreckSitePos(0) + Vector3.up * 0.6f, 58f, 1f, 1f);
+            EclipseVisual.Reset();
+
+            var rep = new StringBuilder();
+            rep.AppendLine("M5 noktaları " + DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
+            Vector3 hp = StationAnchors.RadioHutPos;
+            rep.AppendLine($"RadioHut {hp} yaw {StationAnchors.RadioHutYaw:F1} taban(yerel) {fl:F2}; patikaya {IslandShape.PathDistance(hp.x, hp.z):F1} m; RadioUse {StationAnchors.RadioUsePos} yaw {StationAnchors.RadioUseYaw:F0}; RadioSet {StationAnchors.RadioSetPos}; MastTop {StationAnchors.RadioMastTop}; TrailStart {StationAnchors.RadioTrailStart} patikaya {IslandShape.PathDistance(StationAnchors.RadioTrailStart.x, StationAnchors.RadioTrailStart.z):F1} m");
+            float cmin = 9f, cmax = -9f; foreach (var c in new[] { new Vector2(-1.8f, -1.5f), new Vector2(1.8f, -1.5f), new Vector2(-1.8f, 1.5f), new Vector2(1.8f, 1.5f) }) { var w = StationAnchors.RadioHutWorld(new Vector3(c.x, 0, c.y)); float h = IslandShape.MeshHeight(w.x, w.z) - hp.y; cmin = Mathf.Min(cmin, h); cmax = Mathf.Max(cmax, h); }
+            rep.AppendLine($"  köşe zemin farkı {cmin:F2}..{cmax:F2} m");
+            for (int i = 0; i < StationAnchors.WreckSiteCount; i++)
+            {
+                Vector3 w = StationAnchors.WreckSitePos(i);
+                rep.Append($"WreckSite_{i} açı {StationAnchors.WreckSiteAngles[i]} kök {w} yaw {StationAnchors.WreckSiteYaw(i):F0}; LootSpot:");
+                for (int k = 0; k < StationAnchors.LootSpotsPerSite; k++) { var l = StationAnchors.LootSpotPos(i, k); rep.Append($" {k}:{l} (z={l.y:F2}, kıyıdan {Vector2.Distance(new Vector2(l.x, l.z), new Vector2(w.x, w.z)):F1} m)"); }
+                rep.AppendLine();
+            }
+            if (hut == null) rep.AppendLine("HATA: Props/M5/RadioHut bulunamadı");
+            File.WriteAllText(Path.Combine(OutDir, "qa_m5_report.txt"), rep.ToString());
+            Debug.Log("[FENER] WorldQA M5 bitti\n" + rep);
+        }
+
+        /// <summary>[M6 sanat] Batch: -executeMethod Fener.EditorTools.Art.WorldQA.RunM6 -Graphics → tools/screens/qa_m6_*.png + qa_m6_report.txt</summary>
+        public static void RunM6()
+        {
+            int code = 0;
+            try { DoM6(); }
+            catch (Exception e) { Debug.LogError("[FENER] WorldQA M6 failed: " + e); code = 1; }
+            if (Application.isBatchMode) EditorApplication.Exit(code);
+        }
+
+        static void DoM6()
+        {
+            ShaderUtil.allowAsyncCompilation = false;
+            QualitySettings.SetQualityLevel(1, true);
+            Directory.CreateDirectory(OutDir);
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var rig = Inst(ArtIO.EnvPrefabRoot + "/Lighting_Rig.prefab", Vector3.zero, Quaternion.identity);
+            var dnl = rig.GetComponent<DayNightLighting>();
+            RenderSettings.skybox = ArtMaterials.Get("Mat_Sky") ?? AssetDatabase.LoadAssetAtPath<Material>(ArtIO.MaterialsRoot + "/Mat_Sky.mat");
+            var root = new GameObject("Island").transform;
+            IslandLayout.Populate(root, 1, true);
+            var m6 = root.Find(StationAnchors.M6GroupPath);
+            var decor = m6 != null ? m6.Find(StationAnchors.FinalDecorName) : null;
+            string V = ArtIO.EnvPrefabRoot + "/Visual/";
+            // yakın gemi (Ship kökü gibi 1.3 ölçek), uzak gemi + karşılaştırma için posta gemisi
+            Vector3 sp = new Vector3(-30f, 0f, -190f);
+            var ship = Inst(V + StationAnchors.FlagshipVisualName + ".prefab", sp, Quaternion.Euler(0, 90f, 0));
+            ship.transform.localScale = Vector3.one * 1.3f;
+            Vector3 fp = new Vector3(-185f, 0f, -330f), mp = new Vector3(-70f, 0f, -345f);
+            var far = Inst(V + StationAnchors.FlagshipVisualName + ".prefab", fp, Quaternion.Euler(0, 90f, 0)); far.transform.localScale = Vector3.one * 1.3f;
+            var mail = Inst(V + "Ship_Visual.prefab", mp, Quaternion.Euler(0, 90f, 0)); mail.transform.localScale = Vector3.one * 1.3f;
+            Physics.SyncTransforms();
+            foreach (var ps in UnityEngine.Object.FindObjectsByType<ParticleSystem>(FindObjectsSortMode.None)) ps.Simulate(3f, true, true);
+
+            var camGo = new GameObject("QACam");
+            var cam = camGo.AddComponent<Camera>();
+            cam.allowHDR = true; cam.nearClipPlane = 0.1f; cam.farClipPlane = 1200f;
+            var data = camGo.AddComponent<UniversalAdditionalCameraData>();
+            data.renderPostProcessing = true; data.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            void Shot(string name, Vector3 pos, Vector3 look, float fov = 50f, float phase = 0f)
+            {
+                dnl.SetPhase(phase);
+                cam.transform.position = pos; cam.transform.LookAt(look); cam.fieldOfView = fov;
+                RenderTo(cam, Path.Combine(OutDir, "qa_m6_" + name + ".png"));
+            }
+            Vector3 SW(Vector3 l) => ship.transform.TransformPoint(l);   // gemi yereli → dünya
+            Shot("ship_day", sp + new Vector3(-8f, 16f, -105f), sp + new Vector3(0f, 12f, 0f), 50f, 0f);
+            Shot("ship_night", sp + new Vector3(-8f, 16f, -105f), sp + new Vector3(0f, 12f, 0f), 50f, 1f);
+            Shot("ship_bow_day", SW(new Vector3(-26f, 10f, 62f)), SW(new Vector3(0f, 9f, 18f)), 55f, 0f);
+            Shot("ship_bow_night", SW(new Vector3(-26f, 10f, 62f)), SW(new Vector3(0f, 9f, 18f)), 55f, 1f);
+            Shot("ship_deck_day", SW(new Vector3(14f, 24f, 2f)), SW(new Vector3(0f, 12f, -4f)), 60f, 0f);
+            ship.SetActive(false);   // uzak çekimlerde yakın gemi kadrajı kapatmasın
+            Vector3 de = IslandAnchors.DockEnd + new Vector3(0f, 2.2f, 0f), mid = (fp + mp) * 0.5f + Vector3.up * 10f;
+            Shot("far_compare_day", de, mid, 45f, 0f);
+            Shot("far_compare_night", de, mid, 45f, 1f);
+            Vector3 bal = IslandAnchors.LighthouseBalcony + Vector3.up * 1.6f;
+            Shot("far_from_lighthouse_night", bal, fp + Vector3.up * 10f, 40f, 1f);
+            ship.SetActive(true);
+            if (decor != null) decor.gameObject.SetActive(true);
+            Vector3 ds = IslandAnchors.DockStart, lb = IslandAnchors.LighthouseBase;
+            Shot("decor_dock_day", ds + new Vector3(3.2f, 3.0f, 5f), ds + new Vector3(0f, 1.6f, -14f), 60f, 0f);
+            Shot("decor_dock_night", ds + new Vector3(3.2f, 3.0f, 5f), ds + new Vector3(0f, 1.6f, -14f), 60f, 1f);
+            Shot("decor_dock_end_day", ds + new Vector3(-1.5f, 1.7f, -12f), ds + new Vector3(0f, 2.0f, -23f), 60f, 0f);
+            Shot("decor_lighthouse_day", lb + new Vector3(20f, 8f, -30f), lb + new Vector3(0f, 12f, 0f), 55f, 0f);
+            Shot("decor_lighthouse_night", lb + new Vector3(20f, 8f, -30f), lb + new Vector3(0f, 12f, 0f), 55f, 1f);
+            Shot("decor_door", IslandAnchors.LighthouseDoor + new Vector3(1.2f, 1.7f, -6.5f), IslandAnchors.LighthouseDoor + new Vector3(0f, 2.6f, 0f), 55f, 0f);
+            Shot("decor_balcony", IslandAnchors.LighthouseBalcony + new Vector3(-2.5f, 1.6f, -0.6f), lb + new Vector3(4.6f, LighthouseSpec.DeckTop + 0.6f, -1.5f), 60f, 0f);
+
+            var rep = new StringBuilder();
+            rep.AppendLine("M6 sanat " + DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
+            var hull = ship.transform.Find(StationAnchors.FlagshipHullName);
+            var mf = hull != null ? hull.GetComponent<MeshFilter>() : null;
+            if (mf != null) rep.AppendLine($"Ship_Flagship mesh sınırları (yerel, ölçeksiz) {mf.sharedMesh.bounds}; üçgen {mf.sharedMesh.triangles.Length / 3}");
+            var mailMf = mail.GetComponentInChildren<MeshFilter>();
+            if (mailMf != null) rep.AppendLine($"Ship_Visual (posta) sınırları {mailMf.sharedMesh.bounds}");
+            if (ship.transform.GetChild(0).name != StationAnchors.FlagshipHullName) rep.AppendLine("HATA: ilk çocuk Hull değil");
+            foreach (Transform c in ship.transform) rep.AppendLine($"  çocuk {c.name} {c.localPosition}");
+            if (decor == null) rep.AppendLine("HATA: " + StationAnchors.FinalDecorPath + " bulunamadı");
+            else foreach (Transform c in decor) { var r = c.GetComponent<MeshFilter>(); rep.AppendLine($"  {c.name} {c.position} üçgen {(r != null ? r.sharedMesh.triangles.Length / 3 : 0)}"); }
+            File.WriteAllText(Path.Combine(OutDir, "qa_m6_report.txt"), rep.ToString());
+            Debug.Log("[FENER] WorldQA M6 bitti\n" + rep);
+        }
+
         static string PathOf(Transform t) { var s = t.name; while (t.parent != null && t.parent.name != "Island") { t = t.parent; s = t.name + "/" + s; } return s; }
 
         static Bounds? RBounds(GameObject go)

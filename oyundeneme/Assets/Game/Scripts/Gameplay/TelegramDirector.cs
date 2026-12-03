@@ -176,7 +176,7 @@ namespace Fener.Gameplay
                             if (o == null) continue;
                             if (held != null && held.NetworkObject == o) continue; // elde: sandık işareti (DestinationPicker) devralır
                             var g = o.GetComponent<Grabbable>();
-                            if (g != null && g.IsHeld) continue;
+                            if (g != null && (g.IsHeld || g.IsPocketed)) continue; // [CEP] çantadaki eşyaya işaret yok
                             r = o.transform; p = r.position + Vector3.up * 1.0f;
                             break;
                         }
@@ -294,7 +294,7 @@ namespace Fener.Gameplay
                             var o = Obj(t.objId);
                             if (o == null) { FailServer(i); break; }
                             var g = o.GetComponent<Grabbable>();
-                            if (g != null && g.IsHeld && !g.IsExternallyControlled) CompleteServer(i);
+                            if (g != null && ((g.IsHeld && !g.IsExternallyControlled) || g.IsPocketed)) CompleteServer(i); // [CEP] çantaya alınan da sayılır
                             break;
                         }
                     case TelegramType.WreckChest:

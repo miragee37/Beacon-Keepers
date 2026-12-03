@@ -38,6 +38,7 @@ namespace Fener.UI
         [Tooltip("[POLISH] İlk gece rehberi fişi")] public TutorialSlipView tutorial = new TutorialSlipView();
         readonly FirstNightGuide m_Guide = new FirstNightGuide();
         readonly CabinTutorialHud m_CabinTut = new CabinTutorialHud(); // [EĞİTİM]
+        readonly EclipseIntroHud m_EclipseIntro = new EclipseIntroHud(); // [M5] Kör Gece girişi
         [Tooltip("[POLISH] Bağlama duyarlı hedef işareti")] public DestinationMarkerView dest = new DestinationMarkerView();
         [Tooltip("[TELGRAF+OMUZ] Müdürlük telgraf şeridi (yeni telgraf gelince daktiloyla akar)")] public TelegramStrip telegram;
         [Tooltip("[M1] Posta gemisi yön işareti (ufuk bandı)")] public ShipBearingView shipBearing = new ShipBearingView();
@@ -57,6 +58,7 @@ namespace Fener.UI
         readonly Dictionary<ulong, (float t, bool occ)> m_Occlusion = new Dictionary<ulong, (float, bool)>();
         float m_PingReadyAt, m_ToolHintTimer, m_CoverAlpha = 1f;
         int m_LastSelected = -2;
+        float m_PocketHintTimer; int m_LastPocketTotal; // [CEP]
         Camera m_DemoCam;
 
         [Tooltip("İsim etiketi temel ölçeği")] public float plateScale = 0.82f;
@@ -355,6 +357,11 @@ namespace Fener.UI
                     m_ToolHintTimer -= dt;
                     var tool = lp.Inventory.EquippedTool;
                     if (tool != null && m_ToolHintTimer > 0f && string.IsNullOrEmpty(main)) second = tool.UseHint + "   " + Loc.T("it.throwTool");
+                    // [CEP] çantaya küçük eşya girince kısa ipucu: rakamla seç
+                    int pocketTotal = 0; for (int pi = 0; pi < Fener.Player.PlayerInventory.SlotCount; pi++) pocketTotal += lp.Inventory.PocketCount(pi);
+                    if (pocketTotal > m_LastPocketTotal) m_PocketHintTimer = 3.5f;
+                    m_LastPocketTotal = pocketTotal; m_PocketHintTimer -= dt;
+                    if (pocketTotal > 0 && m_PocketHintTimer > 0f && string.IsNullOrEmpty(main)) second = Loc.T("it.pocketHint");
                     charge = Mathf.Max(charge, lp.Inventory.ToolThrowCharge01); // [LEFTOVERS] G ile alet fırlatma şarjı
                 }
             }
@@ -380,6 +387,19 @@ namespace Fener.UI
                         d.icon = (s != null ? s.ToolIcon(t) : null) ?? t.Icon;
                         d.name = t.DisplayName;
                         if (t is Lantern l) { d.isLantern = true; d.battery01 = l.Battery01; d.lanternOn = l.IsOn; }
+                    }
+                    else
+                    {
+                        // [CEP] küçük eşya yığını: ikon + adet
+                        int cnt = inv.PocketCount(i);
+                        var pg = cnt > 0 ? inv.PocketSample(i) : null;
+                        if (pg != null)
+                        {
+                            d.has = true; d.count = cnt;
+                            d.icon = s != null ? s.ItemIcon(pg) : null;
+                            d.name = pg.LocalizedName + (cnt > 1 ? " x" + cnt : "");
+                            d.initial = string.IsNullOrEmpty(pg.LocalizedName) ? "?" : pg.LocalizedName.Substring(0, 1).ToUpperInvariant();
+                        }
                     }
                     tools.Data[i] = d;
                 }
@@ -424,7 +444,7 @@ namespace Fener.UI
             // [EĞİTİM] kulübe eğitimi (kulübe evresi) — sürerken aynı fişi o kullanır; [POLISH] ilk gece rehberi (gece)
             m_CabinTut.Update(dt, tutorial, lp);
             if (hubPhase && m_CabinTut.Active && CabinTutorial.BlocksNight) hub.Hint = Loc.T("ctut.hubHint");
-            if (!m_CabinTut.Active) m_Guide.Update(dt, tutorial, pings, hasNm ? nm : null, lp);
+            if (!m_CabinTut.Active && !m_EclipseIntro.Update(dt, tutorial, hasNm ? nm : null, lp)) m_Guide.Update(dt, tutorial, pings, hasNm ? nm : null, lp); // [M5] Kör Gece girişi
             // [POLISH] hedef işareti
             {
                 string dk = null; Transform droot = null; Vector3? tgt = null;
@@ -590,6 +610,8 @@ namespace Fener.UI
             tools.Data[0] = new ToolSlotsView.SlotData { has = true, icon = s != null ? s.lantern : null, isLantern = true, battery01 = 0.7f, lanternOn = !h, name = Loc.T("item.lantern") };
             tools.Data[1] = new ToolSlotsView.SlotData { has = true, icon = s != null ? s.wrench : null, name = Loc.T("item.wrench") };
             tools.Data[2] = new ToolSlotsView.SlotData { has = !h, icon = s != null ? s.flare : null, name = Loc.T("item.flare") };
+            tools.Data[3] = new ToolSlotsView.SlotData { has = true, icon = s != null ? s.canister : null, name = "Yakıt Bidonu", count = 1, initial = "Y" }; // [CEP]
+            tools.Data[4] = new ToolSlotsView.SlotData { has = !g, icon = s != null ? s.branch : null, name = "Dal x3", count = 3, initial = "D" };
             tools.Selected = 0;
             ghost.Active = g; ghost.Cooldown01[0] = 0.55f; ghost.CooldownSeconds[0] = 4.4f; ghost.Cooldown01[1] = 0f; ghost.Cooldown01[2] = 0.2f; ghost.CooldownSeconds[2] = 3f;
             UIUtil.SetActive(voice.root, true);

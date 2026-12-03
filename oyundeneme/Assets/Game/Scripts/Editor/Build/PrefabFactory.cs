@@ -185,6 +185,7 @@ namespace Fener.EditorTools.Build
             all.Add(WoodBuild.BuildWoodSystems()); // [M4] ağaç kesme + şömine (WoodBuild.cs)
             all.Add(TutorialBuild.BuildTutorialSystems()); // [EĞİTİM] kulübe eğitimi (TutorialBuild.cs)
             all.Add(PlaygroundBuild.BuildPlaygroundSystems()); // [PLAYGROUND] deneme modu (PlaygroundBuild.cs; normal oyunda pasif)
+            { var sosLoot = BuildSosLoot(); all.AddRange(sosLoot); all.Add(EclipseBuild.BuildEclipseSystems(sosLoot)); } // [M5 kod] Kör Gece: tutulma + telsiz SOS (EclipseBuild.cs)
             ClearList(list);
             var seen = new HashSet<GameObject>();
             foreach (var p in all) if (p != null && seen.Add(p)) list.Add(new NetworkPrefab { Prefab = p });
@@ -1088,6 +1089,42 @@ namespace Fener.EditorTools.Build
             var ship = root.AddComponent<Ship>();
             Set(ship, "hullVisual", vis.transform);
             Set(ship, "shipLights", lights.ToArray());
+            // [M6] Amiral gemisi görseli (sanat: Visual/Ship_Flagship). Yoksa uyarısız geçilir → Ship normal gövdeyi flagshipScale ile büyütür.
+            var flagPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(VisualRoot + "/" + StationAnchors.FlagshipVisualName + ".prefab");
+            if (flagPrefab != null)
+            {
+                var fv = Instance(flagPrefab, root.transform, vis.transform.localPosition, vis.transform.localRotation, "FlagshipVisual");
+                Transform Deep(Transform t, string n) { if (t.name == n) return t; foreach (Transform c in t) { var r = Deep(c, n); if (r != null) return r; } return null; }
+                Vector3 LocalPos(Transform t) => fv.transform.InverseTransformPoint(t.position);
+                var flagLights = new List<GameObject>();
+                foreach (var n in new[] { StationAnchors.FlagshipDeckLightName, StationAnchors.FlagshipDeckLightForeName, StationAnchors.FlagshipSpotlightName, StationAnchors.FlagshipBeamName })
+                { var t = Deep(fv.transform, n); if (t != null) flagLights.Add(t.gameObject); }
+                // seyir ışıkları: yan fenerler Bow/Stern arasında (posta gemisiyle aynı oran), gövde genişliği Hull sınırından; direk feneri MastTop_Fore
+                var fHull = Deep(fv.transform, StationAnchors.FlagshipHullName);
+                var fmf = fHull != null ? fHull.GetComponent<MeshFilter>() : null;
+                Bounds hb = fmf != null && fmf.sharedMesh != null ? fmf.sharedMesh.bounds : new Bounds(new Vector3(0f, 2f, 0f), new Vector3(10f, 6f, 40f));
+                Vector3 hc = fHull != null ? fv.transform.InverseTransformPoint(fHull.TransformPoint(hb.center)) : hb.center;
+                Vector3 he = fHull != null ? Vector3.Scale(hb.extents, fHull.lossyScale) : hb.extents;
+                var bow = Deep(fv.transform, StationAnchors.FlagshipBowName); var stern = Deep(fv.transform, StationAnchors.FlagshipSternName);
+                float navZ = bow != null && stern != null ? Mathf.Lerp(LocalPos(stern).z, LocalPos(bow).z, 0.675f) : hc.z + he.z * 0.35f;
+                foreach (var (n, x, col) in new[] { ("NavLight_Port", -1f, new Color(1f, 0.2f, 0.15f)), ("NavLight_Starboard", 1f, new Color(0.3f, 1f, 0.4f)) })
+                {
+                    var go = Child(fv.transform, n, new Vector3(hc.x + x * he.x * 0.92f, hc.y + he.y * 0.15f, navZ));
+                    var l = go.AddComponent<Light>(); l.type = LightType.Point; l.color = col; l.intensity = 5f; l.range = 20f;
+                    flagLights.Add(go);
+                }
+                var mast = Deep(fv.transform, StationAnchors.FlagshipMastTopNames[0]);
+                if (mast != null)
+                {
+                    var go = Child(fv.transform, "NavLight_Masthead", LocalPos(mast) + Vector3.up * 0.3f);
+                    var l = go.AddComponent<Light>(); l.type = LightType.Point; l.color = new Color(1f, 0.95f, 0.85f); l.intensity = 4f; l.range = 18f;
+                    flagLights.Add(go);
+                }
+                fv.SetActive(false);
+                Set(ship, "flagshipVisual", fv.transform);
+                Set(ship, "flagshipLights", flagLights.ToArray());
+                Set(ship, "mailOnlyLights", lights.GetRange(1, lights.Count - 1).ToArray()); // eski gövdeye göre konumlu yan fenerler: amiralde kapanır
+            }
             BuildUtil.SetLayerRecursive(root, 0);
             var p = SavePrefab(root, $"{EnemiesDir}/Ship.prefab");
             s_Built["Ship"] = p;
@@ -1381,6 +1418,60 @@ namespace Fener.EditorTools.Build
             root.AddComponent<VoiceNetwork>();
             root.SetActive(true);
             SavePrefab(root, NetworkRootPath);
+        }
+
+        // ================================================================== [M5 kod] Kör Gece: SOS enkaz eşyaları
+        // Sanat adları (Visual/<ad>): listedeki İLK var olan kullanılır; hiçbiri yoksa mevcut bir değerli eşya görseli yer tutucu olur
+        // (sanat gelince BuildAllBatch yeniden çalışınca isimle bağlanır). İki kişilik olanlar requiresTwo (GripA/B varsa sanattan).
+        struct SosLootDef
+        {
+            public string file, display, fallback, col; public string[] visuals; public float mass, fragility; public int value; public ItemMaterial mat; public bool two;
+            public SosLootDef(string file, string[] visuals, string fallback, string display, float mass, int value, float fragility, ItemMaterial mat, string col, bool two)
+            { this.file = file; this.visuals = visuals; this.fallback = fallback; this.display = display; this.mass = mass; this.value = value; this.fragility = fragility; this.mat = mat; this.col = col; this.two = two; }
+        }
+
+        // Sanat (StationAnchors.M5ValuableVisuals): Item_GoldIngotCrate (iki kişilik), Item_ShipBell, Item_SilverCompass, Item_SpyglassBrass.
+        static readonly SosLootDef[] SosLoot =
+        {
+            new SosLootDef("SosLoot_GoldIngotCrate", new[] { "Item_GoldIngotCrate" }, "Item_TreasureChest", "Külçe Sandığı", 50f, 200, 0.1f, ItemMaterial.Metal, "box", true),
+            new SosLootDef("SosLoot_ShipBell", new[] { "Item_ShipBell" }, "Item_GoldenBell", "Gemi Çanı", 9f, 90, 0.3f, ItemMaterial.Metal, "convex", false),
+            new SosLootDef("SosLoot_SilverCompass", new[] { "Item_SilverCompass" }, "Item_Compass", "Gümüş Pusula", 1.2f, 75, 0.8f, ItemMaterial.Metal, "box", false),
+            new SosLootDef("SosLoot_Spyglass", new[] { "Item_SpyglassBrass" }, "Item_Compass", "Pirinç Dürbün", 1.5f, 70, 1.6f, ItemMaterial.Metal, "capsuleX", false),
+        };
+        /// <summary>[M5] SOS enkaz eşyası prefab'ları (Items/SosLoot_*). EclipseBuild.BuildEclipseSystems bunları SosDirector'a verir.</summary>
+        static List<GameObject> BuildSosLoot()
+        {
+            var list = new List<GameObject>();
+            foreach (var d in SosLoot)
+            {
+                string visual = null;
+                foreach (var v in d.visuals) if (AssetDatabase.LoadAssetAtPath<GameObject>(VisualRoot + "/" + v + ".prefab") != null) { visual = v; break; }
+                if (visual == null) { visual = d.fallback; Debug.Log($"[FENER][Build] SOS eşyası {d.file}: sanat yok ({string.Join("/", d.visuals)}) → yer tutucu {d.fallback}"); }
+                var root = ItemBase(d.file, visual, out var vis, d.mass);
+                if (vis.GetComponentInChildren<Collider>(true) == null)
+                {
+                    if (vis.GetComponent<MeshFilter>() != null) AddItemCollider(root, vis, d.col);
+                    else
+                    {
+                        // çocuk mesh'li sanat: renderer sınırlarından kutu
+                        var rs = vis.GetComponentsInChildren<Renderer>(true);
+                        var b = new Bounds(Vector3.zero, Vector3.one * 0.4f); bool any = false;
+                        foreach (var r in rs) { var lb = new Bounds(root.transform.InverseTransformPoint(r.bounds.center), r.bounds.size); if (!any) { b = lb; any = true; } else b.Encapsulate(lb); }
+                        var c = root.AddComponent<BoxCollider>(); c.center = b.center; c.size = b.size;
+                    }
+                }
+                var g = AddGrabbable(root, d.display, d.mass, d.mat, d.two ? true : (bool?)null);
+                if (d.two) Set(g, "holdDistance", 1.9f);
+                Set(g, "impactSoundOverride", d.mat == ItemMaterial.Metal ? Sfx.ImpactMetal : Sfx.ImpactWood);
+                var val = root.AddComponent<ValuableItem>();
+                Set(val, "baseValue", d.value);
+                Set(val, "fragility", d.fragility);
+                Set(val, "breakSound", d.mat == ItemMaterial.Metal ? Sfx.ImpactMetal : Sfx.ImpactWood);
+                var sparkle = Instance(Env("FX/FX_Sparkle"), root.transform, Vector3.zero, null, "Sparkle");
+                sparkle.transform.localScale = Vector3.one * (d.two ? 1.3f : 0.7f);
+                list.Add(Finish(root, $"{ItemsDir}/{d.file}.prefab"));
+            }
+            return list;
         }
     }
 }

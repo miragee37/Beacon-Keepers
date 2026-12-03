@@ -242,6 +242,9 @@ namespace Fener.Gameplay
             if (IsServer)
             {
                 var b = GameBalance.Current;
+                // [M5] test: "-startnight N" → koşu N. geceden başlar (ör. 4 = Kör Gece). Demoda yok.
+                int sn = DebugStartNightArg;
+                if (sn > 1 && !Demo.IsDemo && m_NightIndex.Value == 0) { m_NightIndex.Value = sn - 1; Debug.Log($"[FENER] Test: koşu {sn}. geceden başlıyor (-startnight)"); }
                 m_MaxFuel.Value = MaxFuelFor(m_Upgrades.Value);
                 m_Fuel.Value = m_MaxFuel.Value;
                 m_FuelServer = m_MaxFuel.Value;
@@ -306,6 +309,21 @@ namespace Fener.Gameplay
                     catch { }
                 }
                 return s_DebugNightSeconds;
+            }
+        }
+        /// <summary>[M5] "-startnight N" (test): koşunun ilk gecesi N (1 tabanlı). Yoksa 0.</summary>
+        public static int DebugStartNightArg
+        {
+            get
+            {
+                try
+                {
+                    var a = Environment.GetCommandLineArgs();
+                    for (int i = 0; i + 1 < a.Length; i++)
+                        if (a[i] == "-startnight" && int.TryParse(a[i + 1], out int v) && v >= 1 && v <= 99) return v;
+                }
+                catch { }
+                return 0;
             }
         }
         float MaxFuelFor(int upgrades) => GameBalance.Current.maxFuel + (UpgradeCatalog.Has(upgrades, UpgradeType.BigTank) ? GameBalance.Current.upgradeBigTankFuel : 0f);
@@ -588,6 +606,19 @@ namespace Fener.Gameplay
                 catapultMisses = BarrelCatapult.Instance != null ? BarrelCatapult.Instance.NightMisses : 0,
                 stationsBuiltMask = StationManager.Instance != null ? StationCatalog.MaskOf(StationManager.Instance.CompletedThisNight) : 0u, // [M2 UI] [M4 UI] bit maskesi (taşmaz)
             };
+            // [M5] Kör Gece satırı (tutulma + telsiz SOS)
+            if (EclipseManager.IsEclipseNight)
+            {
+                data.eclipse = true;
+                data.eclipseDarkSeconds = EclipseManager.Instance != null ? Mathf.RoundToInt(EclipseManager.Instance.DarkSecondsServer) : 0;
+                var sos = SosDirector.Instance;
+                if (sos != null) { data.sosCalls = (byte)Mathf.Min(255, sos.CallsServer); data.sosAnswered = (byte)Mathf.Min(255, sos.AnsweredServer); data.sosFound = (byte)Mathf.Min(255, sos.FoundServer); data.sosTotal = (byte)Mathf.Min(255, sos.TotalServer); data.sosBonus = sos.BonusServer; }
+            }
+
+            // [M6] Büyük Final satırı (3 gemi) + sezon mektubu istatistiği
+            data.runNightsOk = m_RunNightsSucceeded.Value;
+            var fin = FinaleDirector.Instance;
+            if (fin != null && fin.ActiveServer) { data.finale = true; data.finaleShips = fin.PackedShipsServer; }
 
             m_LampOn.Value = false;
             m_OutServer = 0f; m_OutTimer.Value = 0f;
@@ -794,6 +825,10 @@ namespace Fener.Gameplay
         /// <summary>[TELGRAF+OMUZ] SUNUCU: omuz atma isabeti ("Gecenin Tokatçısı").</summary>
         /// <summary>[M2] Mancınıkla fırlatılan oyuncu (vardiya raporu "Gecenin Uçan Bekçisi").</summary>
         public void RecordLaunchServer(ulong rider) { if (!IsServer || rider == ulong.MaxValue) return; var s = GetStats(rider); s.launches++; m_Stats[rider] = s; }
+        /// <summary>[İDDİA] SUNUCU: mancınık iddiası sonucu (net akçe, + kazanç / − kayıp) → "Gecenin İddiacısı".</summary>
+        public void RecordBetServer(ulong bettor, int net) { if (!IsServer || bettor == ulong.MaxValue) return; var s = GetStats(bettor); s.betNet += net; m_Stats[bettor] = s; }
+        /// <summary>[İDDİA] SUNUCU: iddia hesabını kasaya işle (+ kazanç / − kayıp). Kasa eksiye düşmez.</summary>
+        public void ApplyBetServer(int delta) { if (IsServer && delta != 0) m_TeamMoney.Value = Mathf.Max(0, m_TeamMoney.Value + delta); }
         public void RecordBashServer(ulong attacker) { if (!IsServer || m_Phase.Value != GamePhase.Night || attacker == ulong.MaxValue) return; var s = GetStats(attacker); s.bashes++; m_Stats[attacker] = s; }
         /// <summary>[ŞİŞ] SUNUCU: şiş yendi (kızarmış → "Gecenin Aşçısı", yanık → "Kömür Ustası"). Yalnız gece sayılır.</summary>
         public void RecordSkewerEatenServer(ulong eater, bool cooked, bool burnt)

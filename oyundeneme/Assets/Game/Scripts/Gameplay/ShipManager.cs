@@ -61,7 +61,12 @@ namespace Fener.Gameplay
             set => m_ShipPrefabOverride = value;
         }
 
-        void Awake() { Instance = this; }
+        // [M6] Büyük Final: amiral gemisinin geçiş anı (gece başından sn, -1 yok)
+        float m_FlagshipPass = -1f;
+        /// <summary>[M6] Bu gecenin amiral gemisi geçiş anı (sunucu; -1 yok).</summary>
+        public float FlagshipPassTime => m_FlagshipPass;
+
+        void Awake() { Instance = this; FinaleDirector.EnsureOn(gameObject); }
         void OnDestroy() { if (Instance == this) Instance = null; }
 
         void OnEnable()
@@ -82,7 +87,7 @@ namespace Fener.Gameplay
         {
             m_Schedule.Clear(); m_ScheduleReverse.Clear();
             m_MailPassTimes.Clear(); m_MailShips.Clear();
-            m_MailSpawned = false; m_MailCrashed = false; m_MailPassedCount = 0;
+            m_MailSpawned = false; m_MailCrashed = false; m_MailPassedCount = 0; m_FlagshipPass = -1f;
             var b = GameBalance.Current;
             var nm = NightManager.Instance;
             float dur = nm != null ? nm.NightDuration : b.nightDurationSeconds;
@@ -93,6 +98,12 @@ namespace Fener.Gameplay
                 Vector2 f = b.GetMailPassFractions(nm.NightIndex);
                 if (f.x > 0f) m_MailPassTimes.Add(Mathf.Clamp01(f.x) * dur);
                 if (f.y > 0f) m_MailPassTimes.Add(Mathf.Clamp01(f.y) * dur);
+                // [M6] Büyük Final: iki posta gemisinin ardından amiral gemisi (gecenin ~%88'i)
+                if (FinaleDirector.IsFinaleIndex(nm.NightIndex) && b.finaleFlagshipFraction > 0f)
+                {
+                    m_FlagshipPass = Mathf.Clamp01(b.finaleFlagshipFraction) * dur;
+                    m_MailPassTimes.Add(m_FlagshipPass);
+                }
                 m_MailPassTimes.Sort();
                 if (AutoMail && m_MailPassTimes.Count > 0) nm.SetMailServer(nm.HourForElapsed(m_MailPassTimes[0]), MailState.Scheduled);
             }
@@ -143,20 +154,26 @@ namespace Fener.Gameplay
             var nm = NightManager.Instance;
             if (nm == null) return;
             float now = nm.NightElapsed;
+            int slot = 0;
             for (int i = 0; i < m_MailPassTimes.Count; i++)
             {
-                var s = SpawnMailArcServer(now, m_MailPassTimes[i], i % 2 == 1);
+                bool flag = m_FlagshipPass > 0f && Mathf.Abs(m_MailPassTimes[i] - m_FlagshipPass) < 0.01f; // [M6]
+                var s = SpawnMailArcServer(now, m_MailPassTimes[i], i % 2 == 1, flag);
                 if (s != null) s.AnnouncesServer = i == 0;
+                if (m_FlagshipPass > 0f) { int sl = flag ? 2 : Mathf.Min(slot++, 1); if (s != null) s.FinaleSlotServer = sl; FinaleDirector.RecordShipServer(sl, s != null ? FinaleDirector.ShipSailing : (byte)0); }
             }
             float hA = nm.HourForElapsed(m_MailPassTimes[0]);
-            float hB = m_MailPassTimes.Count > 1 ? nm.HourForElapsed(m_MailPassTimes[1]) : -1f;
+            float hB = m_MailPassTimes.Count > 1 && m_FlagshipPass < 0f ? nm.HourForElapsed(m_MailPassTimes[1]) : -1f; // [M6] finalde duyuru yalnız 1. posta (amiral FinaleDirector'dan)
             nm.MailNoticeServer(0, hA, hB);
             Sfx.PlayNet("ship_horn", nm.LighthousePosition + Vector3.up * 30f);
             Debug.Log($"[FENER] Posta gemisi ufukta: {m_MailShips.Count} gemi, geçiş {NightManager.ClockTextForHour(hA)}{(hB > 0f ? " ve " + NightManager.ClockTextForHour(hB) : "")}");
         }
 
         /// <summary>[M1] SUNUCU: yay boyunca ilerleyen posta gemisi. reverse → rotanın öbür ucundan (Gece 3 ikinci gemi).</summary>
-        public Ship SpawnMailArcServer(float startElapsed, float passElapsed, bool reverse)
+        public Ship SpawnMailArcServer(float startElapsed, float passElapsed, bool reverse) => SpawnMailArcServer(startElapsed, passElapsed, reverse, false);
+
+        /// <summary>[M6] flagship → amiral gemisi (daha yavaş son yaklaşma, büyük görsel, uzun pencere).</summary>
+        public Ship SpawnMailArcServer(float startElapsed, float passElapsed, bool reverse, bool flagship)
         {
             if (!IsServer) return null;
             var prefab = ShipPrefab;
@@ -180,8 +197,11 @@ namespace Fener.Gameplay
             var ship = no.GetComponent<Ship>();
             if (ship == null) { no.Despawn(true); return null; }
             ship.InitServer(this, path, path[ci + 1], RockPoint);
-            ship.SetMailServer(GameBalance.Current.mailShipSpeed);
-            ship.InitMailArcServer(path, 1, ci + 1, startElapsed, passElapsed, GameBalance.Current.mailShipSpeed);
+            var bal = GameBalance.Current;
+            float spd = flagship ? bal.mailShipSpeed * Mathf.Clamp(bal.flagshipSpeedFactor, 0.2f, 1f) : bal.mailShipSpeed;
+            ship.SetMailServer(spd);
+            if (flagship) ship.SetFlagshipServer();
+            ship.InitMailArcServer(path, 1, ci + 1, startElapsed, passElapsed, spd);
             m_MailShips.Add(ship);
             return ship;
         }
@@ -192,7 +212,7 @@ namespace Fener.Gameplay
             var nm = NightManager.Instance;
             if (nm == null || m_MailPassTimes.Count == 0) return;
             float hA = nm.HourForElapsed(m_MailPassTimes[0]);
-            float hB = m_MailPassTimes.Count > 1 ? nm.HourForElapsed(m_MailPassTimes[1]) : -1f;
+            float hB = m_MailPassTimes.Count > 1 && m_FlagshipPass < 0f ? nm.HourForElapsed(m_MailPassTimes[1]) : -1f;
             nm.MailNoticeServer(1, hA, hB);
             Debug.Log("[FENER] Posta gemisi yarı yolda");
         }
@@ -264,7 +284,7 @@ namespace Fener.Gameplay
                 nm.BroadcastToast(Loc.Pack("toast.shipSalute", bonus), ToastKind.Good);
                 nm.ShowFloatingTextServer(ship.transform.position + Vector3.up * 12f, Loc.Pack("fx.plus", bonus), new Color(1f, 0.82f, 0.35f));
             }
-            Sfx.PlayNet("ship_horn", ship.transform.position);
+            Sfx.PlayNet(ship.HornId, ship.transform.position);
             ship.SaluteServer(bonus);
             return false;
         }
@@ -286,11 +306,32 @@ namespace Fener.Gameplay
             return ship;
         }
 
+        /// <summary>[M6] SUNUCU test (Playground F4): amiral gemisini şimdi çağır — lead sn sonra kayalıktan geçer.</summary>
+        public Ship SpawnFlagshipServer(float lead = 120f)
+        {
+            var nm = NightManager.Instance;
+            if (nm == null || !IsServer) return null;
+            float now = nm.NightElapsed;
+            var ship = SpawnMailArcServer(now, now + lead, false, true);
+            if (ship == null) return null;
+            ship.AnnouncesServer = false;
+            ship.FinaleSlotServer = 2;
+            m_MailPassTimes.Add(now + lead); m_MailPassTimes.Sort();
+            m_MailSpawned = true;
+            FinaleDirector.RecordShipServer(2, FinaleDirector.ShipSailing);
+            if (nm.Mail != MailState.Crashed) nm.SetMailServer(nm.HourForElapsed(now + lead), MailState.Scheduled);
+            FinaleDirector.AnnounceFlagshipServer(nm.HourForElapsed(now + lead));
+            Debug.Log("[FENER] Amiral gemisi yola çıktı (test)");
+            return ship;
+        }
+
         public void OnMailPassedServer(Ship ship)
         {
             var nm = NightManager.Instance; var b = GameBalance.Current;
             if (nm == null) return;
-            int reward = Mathf.RoundToInt(b.mailShipReward * nm.EarningsMultiplier);
+            bool flag = ship != null && ship.IsFlagship; // [M6]
+            int reward = Mathf.RoundToInt((flag ? b.flagshipReward : b.mailShipReward) * nm.EarningsMultiplier);
+            if (ship != null) FinaleDirector.RecordShipServer(ship.FinaleSlotServer, FinaleDirector.ShipPassed);
             m_MailPassedCount++;
             // [M1] iki gemili gecede: diğeri hâlâ yoldaysa hedef ona geçer; bir gemi battıysa gece "battı" kalır
             float nextHour = -1f;
@@ -300,9 +341,9 @@ namespace Fener.Gameplay
             else nm.SetMailServer(-1f, MailState.Passed);
             nm.RecordShipServer(true);
             nm.AddEarningsServer(reward, ulong.MaxValue, false);
-            nm.BroadcastToast(Loc.Pack("mail.passed", reward), ToastKind.Good);
+            nm.BroadcastToast(Loc.Pack(flag ? "fin.flagPassed" : "mail.passed", reward), ToastKind.Good);
             nm.ShowFloatingTextServer(ship.transform.position + Vector3.up * 14f, Loc.Pack("fx.plus", reward), new Color(1f, 0.82f, 0.35f));
-            Sfx.PlayNet("ship_horn", ship.transform.position);
+            Sfx.PlayNet(ship.HornId, ship.transform.position); // [Ses M4–M6] amiralde derin düdük
             ship.SaluteServer(reward);
             Debug.Log($"[FENER] Posta gemisi GEÇTİ (+{reward})");
         }
@@ -313,7 +354,9 @@ namespace Fener.Gameplay
             if (nm == null) return;
             m_MailCrashed = true;
             nm.SetMailServer(-1f, MailState.Crashed);
-            nm.BroadcastToast(Loc.Pack("mail.crashed"), ToastKind.Danger);
+            bool flag = ship != null && ship.IsFlagship; // [M6]
+            if (ship != null) FinaleDirector.RecordShipServer(ship.FinaleSlotServer, FinaleDirector.ShipCrashed);
+            nm.BroadcastToast(Loc.Pack(flag ? "fin.flagCrashed" : "mail.crashed"), ToastKind.Danger);
             Debug.Log("[FENER] Posta gemisi KAYALARA BİNİYOR (gece başarısız sayılacak)");
         }
 

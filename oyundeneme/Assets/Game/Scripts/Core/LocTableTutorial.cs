@@ -12,14 +12,15 @@ namespace Fener.Core
             // adımlar
             A("ctut.move", "WASD yürü, Shift koş, Space zıpla. Dışarı çık, tebeşir dairesine git.",
                            "WASD to walk, Shift to run, Space to jump. Go outside to the chalk circle.");
-            A("ctut.throw", "Yerdeki dala bak, E ile al.", "Look at the branch on the ground. E picks it up.");
+            A("ctut.throw", "Yerdeki dala bak, E ile al. Küçük şeyler çantaya girer.", "Look at the branch on the ground. E picks it up. Small things go in the bag.");
+            A("ctut.pocketed", "Dal çantada. Yuvasının rakamına bas (1-5), eline gelsin.", "The branch is in your bag. Press its slot number (1-5) to hold it."); // [CEP]
             A("ctut.throwHeld", "LMB basılı tut, bırak: fırlat. RMB: yere koy.", "Hold LMB, release: throw. RMB: put it down.");
             A("ctut.heavySolo", "Varil iki kişilik. Tek başınasın, yine de kaldır: E.", "The barrel is a two-person job. You're alone. Lift it anyway: E.");
             A("ctut.heavyPair", "Varil iki kişilik. İkiniz de E ile tutun.", "The barrel takes two. Both of you grab it with E.");
             A("ctut.heavySoloHeld", "Yavaş taşınır, koşu ve zıplama yok. Birkaç adım götür.", "Slow going: no running, no jumping. Carry it a few steps.");
             A("ctut.heavyPairHeld", "İki kişi havada taşır. Birkaç adım götürün.", "Two pairs of hands, off the ground. Carry it a few steps.");
             A("ctut.heavyDrag", "Tek elle sadece sürüklenir. Arkadaşını çağır.", "One keeper only drags it. Call a colleague.");
-            A("ctut.hearth", "Şömine sönüyor. Bir dal kap, içeri getir.", "The hearth is dying. Grab a branch, bring it in.");
+            A("ctut.hearth", "Şömine sönüyor. Bir dal kap, içeri getir. Çantadaysa rakamıyla eline al.", "The hearth is dying. Grab a branch, bring it in. If it's in your bag, press its number.");
             A("ctut.hearthHeld", "Sobaya bak, E'ye bas. Ya da önüne at.", "Look at the stove and press E. Or just toss it in front.");
             A("ctut.repair", "Vana sızdırıyor. Vanaya bak, E basılı tut. Gece arızaları da böyle.",
                              "The valve is leaking. Look at it, hold E. Night breakdowns work the same way.");

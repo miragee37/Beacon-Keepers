@@ -67,6 +67,8 @@ namespace Fener.Items
             SendUse(ActSwing, owner.transform.position, owner.transform.forward);
         }
 
+        static readonly RaycastHit[] s_RockHits = new RaycastHit[16];
+
         void ImpactOwner()
         {
             var owner = m_Owner;
@@ -77,7 +79,19 @@ namespace Fener.Items
             LastLocalImpact = 0;
             if (!owner.RaycastFromEyes(range, out RaycastHit hit, 0.2f)) return;
             var col = hit.collider;
-            if (col.GetComponentInParent<Rockfall>() != null || col.GetComponentInParent<Unity.Netcode.NetworkObject>() != null)
+            // [QA 0.15] önde tabela/tetik (ör. kurulum tabelası) olsa da ışın üzerindeki kaya önceliklidir
+            if (col.GetComponentInParent<Rockfall>() == null && Rockfall.Instance != null)
+            {
+                int n = Physics.RaycastNonAlloc(origin, dir, s_RockHits, range + 0.5f, Layers.InteractMask, QueryTriggerInteraction.Ignore);
+                float bestD = float.MaxValue;
+                for (int i = 0; i < n; i++)
+                {
+                    var h = s_RockHits[i];
+                    if (h.collider == null || h.distance >= bestD || h.collider.GetComponentInParent<Rockfall>() == null) continue;
+                    bestD = h.distance; hit = h; col = h.collider;
+                }
+            }
+            if (col.GetComponentInParent<Rockfall>() != null ||col.GetComponentInParent<Unity.Netcode.NetworkObject>() != null)
             {
                 LastLocalImpact = 1;
                 SendUse(ActHit, origin, dir, col.gameObject, hit.point);

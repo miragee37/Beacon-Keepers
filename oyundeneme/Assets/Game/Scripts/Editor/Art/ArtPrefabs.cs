@@ -262,7 +262,9 @@ namespace Fener.EditorTools.Art
 
             StationGen.BuildPrefabs(); // [M2 sanat] kamp ateşi, boru hattı, depo, kit sandığı, mancınık, ağ
             M3Gen.BuildPrefabs();      // [M3 sanat] düdükler, yağlayıcı, vinç, zipline/sapan, kayalar, aletler, parçalar
+            M5Gen.BuildPrefabs();      // [M5 sanat] telsiz kulübesi (RadioHut), enkazlar (WreckSite_i), değerli eşyalar
             M4Gen.BuildPrefabs();      // [M4 sanat] jeneratör + lamba hattı, fişek rampası, ray + tampon, kızak, fırtına ağaçları, şömine, parçalar
+            M6Gen.BuildPrefabs();      // [M6 sanat] amiral gemisi (Visual/Ship_Flagship), final süsü (Visual/FinalDecor)
             BuildBeamRig();
             BuildFx();
             BuildVisualRigs();

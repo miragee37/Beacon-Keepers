@@ -55,8 +55,6 @@ namespace Fener.Gameplay
             m_ShownT = m_T.Value;
             if (IsServer) NightManager.OnRunResetServer += ResetServer;
         }
-        public override void OnNetworkDespawn() { NightManager.OnRunResetServer -= ResetServer; }
-
         void ResetServer() { if (!IsServer) return; m_ServerT = 0f; m_ServerV = 0f; m_T.Value = 0f; m_V.Value = 0f; m_PushOut.Clear(); m_PushBack.Clear(); m_Out.Value = 0; m_Back.Value = 0; }
 
         static Pose PoseAt(float t)
@@ -122,7 +120,7 @@ namespace Fener.Gameplay
             t += v * dt / m_Len;
             if (t <= 0f)
             {
-                if (v < -1.5f) Sfx.PlayNet(Sfx.ImpactWood, PoseAt(0f).position);
+                if (v < -1.5f) Sfx.PlayNet("cart_bump", PoseAt(0f).position);
                 t = 0f; v = 0f;
             }
             else if (t >= 1f)
@@ -130,7 +128,7 @@ namespace Fener.Gameplay
                 if (HasBuffer)
                 {
                     if (v > 3.5f) BonkServer(v);
-                    else if (v > 0.8f) Sfx.PlayNet(Sfx.ImpactWood, PoseAt(1f).position);
+                    else if (v > 0.8f) Sfx.PlayNet("cart_bump", PoseAt(1f).position);
                     t = 1f; v = v > 0f ? -v * 0.2f : v;
                 }
                 else if (v > 2f) { m_ServerT = 1f; m_ServerV = v; FlyOffServer(); return; }
@@ -160,7 +158,7 @@ namespace Fener.Gameplay
         void BonkServer(float v)
         {
             var pose = PoseAt(1f);
-            Sfx.PlayNet(Sfx.ImpactWood, pose.position); Sfx.PlayNet("drop", pose.position);
+            Sfx.PlayNet("cart_bump", pose.position); Sfx.PlayNet("drop", pose.position);
             Vector3 fwd = pose.rotation * Vector3.forward;
             foreach (var g in Grabbable.All)
                 if (g != null && g.IsSpawned && !g.IsHeld && g.Body != null && InBed(g.Body.position, pose))
@@ -260,6 +258,22 @@ namespace Fener.Gameplay
             Apply(pose);
             m_LastPose = pose;
         }
+
+        // [Ses M4–M6] tekerlek döngüsü: hızla ses/perde (herkeste yerel; 3D, arabayı izler)
+        Fener.Audio.SoundHandle m_RollSnd;
+        void Update()
+        {
+            float sp = IsSpawned && CurMode == Mode.OnRail && cart != null && cart.gameObject.activeInHierarchy ? Mathf.Abs(m_V.Value) : 0f;
+            if (sp > 0.25f)
+            {
+                if (!m_RollSnd.IsValid || !m_RollSnd.IsPlaying) m_RollSnd = Fener.Audio.AudioManager.PlayAttached("cart_roll", cart, true, 0f, 1f);
+                float k = Mathf.Clamp01(sp / 6f);
+                Fener.Audio.AudioManager.SetHandleVolume(m_RollSnd, Mathf.Lerp(0.3f, 1f, k));
+                Fener.Audio.AudioManager.SetHandlePitch(m_RollSnd, Mathf.Lerp(0.75f, 1.35f, k));
+            }
+            else if (m_RollSnd.IsValid) { m_RollSnd.Stop(0.25f); m_RollSnd = Fener.Audio.SoundHandle.None; }
+        }
+        public override void OnNetworkDespawn() { NightManager.OnRunResetServer -= ResetServer; if (m_RollSnd.IsValid) { m_RollSnd.Stop(0.1f); m_RollSnd = Fener.Audio.SoundHandle.None; } }
 
         void Apply(Pose pose)
         {

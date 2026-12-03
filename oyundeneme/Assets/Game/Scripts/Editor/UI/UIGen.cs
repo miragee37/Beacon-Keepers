@@ -881,6 +881,7 @@ namespace Fener.EditorTools.UIBuild
                 jobs.Add(("G_Icon_Hat" + i, VisualPrefabs + "Hat_" + Fener.Visual.PlayerModelInfo.HatKeys[i] + ".prefab", new Vector3(18, 150, 0), null));
             jobs.AddRange(SkewerIconJobs());
             jobs.AddRange(M3ToolIconJobs());
+            jobs.AddRange(PocketIconJobs()); // [CEP]
             RenderIconJobs(jobs);
         }
 
@@ -890,6 +891,54 @@ namespace Fener.EditorTools.UIBuild
             ("G_Icon_Pickaxe", VisualPrefabs + "Item_Pickaxe.prefab", new Vector3(0, 12, 40), null),
             ("G_Icon_Axe", VisualPrefabs + "Item_Axe.prefab", new Vector3(0, 12, 40), null),
         };
+
+        // [CEP] envanter yuvasındaki küçük eşya ikonları: (sprite, görsel prefab adayları — ilk bulunan, Grabbable.PocketKey)
+        public static readonly (string sprite, string[] visuals, string key)[] PocketIconDefs =
+        {
+            ("G_Icon_Branch", new[] { "Item_Branch" }, "Dal"),
+            ("G_Icon_Log", new[] { "Item_Firewood" }, "Odun"),
+            ("G_Icon_ChestKey", new[] { "Item_ChestKey" }, "Sandık Anahtarı"),
+            ("G_Icon_Val_Bottle", new[] { "Item_MessageBottle" }, "Şişede Mektup"),
+            ("G_Icon_Val_Vase", new[] { "Item_Vase" }, "Porselen Vazo"),
+            ("G_Icon_Val_Compass", new[] { "Item_Compass" }, "Pirinç Pusula"),
+            ("G_Icon_Val_Clock", new[] { "Item_OldClock" }, "Eski Saat"),
+            ("G_Icon_Val_Crystal", new[] { "Item_CrystalBall" }, "Kristal Küre"),
+            ("G_Icon_Val_GoldenBell", new[] { "Item_GoldenBell" }, "Altın Çan"),
+            ("G_Icon_Val_ShipBell", new[] { "Item_ShipBell", "Item_GoldenBell" }, "Gemi Çanı"),
+            ("G_Icon_Val_SilverCompass", new[] { "Item_SilverCompass", "Item_Compass" }, "Gümüş Pusula"),
+            ("G_Icon_Val_Spyglass", new[] { "Item_SpyglassBrass", "Item_Compass" }, "Pirinç Dürbün"),
+        };
+
+        static List<(string name, string prefab, Vector3 euler, string child)> PocketIconJobs()
+        {
+            var l = new List<(string name, string prefab, Vector3 euler, string child)>();
+            foreach (var d in PocketIconDefs)
+            {
+                string path = null;
+                foreach (var v in d.visuals) { string p = VisualPrefabs + v + ".prefab"; if (LoadPrefab(p) != null) { path = p; break; } }
+                if (path == null) { Debug.LogWarning("[FENER] cep ikonu: görsel yok " + string.Join("/", d.visuals)); continue; }
+                bool longItem = d.sprite == "G_Icon_Branch" || d.sprite == "G_Icon_Log" || d.sprite == "G_Icon_Val_Spyglass";
+                l.Add((d.sprite, path, longItem ? new Vector3(0, 12, 40) : new Vector3(12, 150, 0), null));
+            }
+            return l;
+        }
+
+        /// <summary>[CEP] Batch (-Graphics): yalnız envanter küçük eşya ikonlarını üretir ve UISkin'i tazeler.</summary>
+        public static void RenderPocketIconsBatch()
+        {
+            int code = 0;
+            try
+            {
+                RenderIconJobs(PocketIconJobs());
+                AssetDatabase.SaveAssets(); AssetDatabase.Refresh();
+                var skin = UIBuilder.EnsureSkin();
+                int n = (skin.branch != null ? 1 : 0) + (skin.log != null ? 1 : 0) + (skin.chestKey != null ? 1 : 0) + (skin.canister != null ? 1 : 0);
+                if (skin.itemIcons != null) foreach (var s in skin.itemIcons) if (s != null) n++;
+                Debug.Log("[FENER] cep ikonları: " + n + "/" + (PocketIconDefs.Length + 1) + " skin'e bağlandı");
+            }
+            catch (Exception e) { Debug.LogError("[FENER] cep ikonları: " + e); code = 1; }
+            if (Application.isBatchMode) EditorApplication.Exit(code);
+        }
 
         /// <summary>Batch (-Graphics): yalnız [M3] kazma/balta ikonlarını üretir ve UISkin'i tazeler.</summary>
         public static void RenderM3ToolIconsBatch()

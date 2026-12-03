@@ -54,8 +54,48 @@ namespace Fener.Gameplay
             if (!m_Mail.Value) return;
             transform.localScale = Vector3.one * 1.3f;
             if (GetComponent<Fener.Visual.MailShipBeacon>() == null) gameObject.AddComponent<Fener.Visual.MailShipBeacon>();
+            if (m_Flagship.Value) ApplyFlagshipLook();
         }
         void HandleMail(bool a, bool b) => ApplyMailLook();
+
+        // [M6] AMİRAL GEMİSİ (Gece 5 finali): posta gemisi yayının büyük, yavaş, daha çok ışık isteyen hâli.
+        // Görsel: prefab'da "FlagshipVisual" çocuğu (Visual/Ship_Flagship, PrefabFactory null-güvenli ekler) varsa o, yoksa mevcut gövde × flagshipScale.
+        [Tooltip("[M6] Amiral gemisi görseli (Visual/Ship_Flagship; kapalı durur). Boşsa normal gövde büyütülür.")]
+        [SerializeField] Transform flagshipVisual;
+        [Tooltip("[M6] Amiral görselinin ışıkları (güverte, projektör, seyir fenerleri; kazada söner)")]
+        [SerializeField] GameObject[] flagshipLights;
+        [Tooltip("[M6] Yalnız posta gövdesine göre konumlu ışıklar (yan seyir fenerleri): amiral görselinde kapanır")]
+        [SerializeField] GameObject[] mailOnlyLights;
+        readonly NetworkVariable<bool> m_Flagship = new NetworkVariable<bool>(false);
+        bool m_FlagLookApplied;
+        public bool IsFlagship => m_Flagship.Value;
+        /// <summary>[Ses M4–M6] düdük: amiral gemisinde derin/uzun "flagship_horn", posta/küçük gemide "ship_horn".</summary>
+        public string HornId => m_Flagship.Value ? "flagship_horn" : "ship_horn";
+        /// <summary>[M6] SUNUCU: Büyük Final yuvası (0, 1 posta; 2 amiral), yoksa -1.</summary>
+        public int FinaleSlotServer { get; set; } = -1;
+        /// <summary>[M6] Bu geminin geçiş penceresi (sn): amiral gemisinde daha uzun.</summary>
+        public float WindowSeconds => GameBalance.Current.mailWindowSeconds * (m_Flagship.Value ? Mathf.Max(1f, GameBalance.Current.flagshipWindowFactor) : 1f);
+        float FailDarkSeconds => GameBalance.Current.mailFailDarkSeconds * (m_Flagship.Value ? Mathf.Clamp(GameBalance.Current.flagshipFailDarkFactor, 0.1f, 1f) : 1f);
+        /// <summary>[M6] SUNUCU: bu posta gemisi amiral gemisi olsun (SetMailServer'dan sonra).</summary>
+        public void SetFlagshipServer() { if (!IsServer) return; m_Flagship.Value = true; ApplyMailLook(); }
+        void HandleFlagship(bool a, bool b) => ApplyMailLook();
+        void ApplyFlagshipLook()
+        {
+            if (m_FlagLookApplied) return;
+            m_FlagLookApplied = true;
+            if (flagshipVisual != null)
+            {
+                if (hullVisual != null && hullVisual != flagshipVisual) hullVisual.gameObject.SetActive(false);
+                flagshipVisual.gameObject.SetActive(true);
+                hullVisual = flagshipVisual;
+                m_HullBasePos = hullVisual.localPosition; m_HullBaseRot = hullVisual.localRotation;
+                if (mailOnlyLights != null) foreach (var l in mailOnlyLights) if (l != null) l.SetActive(false);
+                // model zaten posta gemisinin 1.6 katı: kök posta ölçeğinde (1.3) kalır, ek ölçek YOK
+            }
+            else transform.localScale = Vector3.one * 1.3f * Mathf.Max(1f, GameBalance.Current.flagshipScale);
+            var beacon = GetComponent<Fener.Visual.MailShipBeacon>();
+            if (beacon != null) beacon.Relayout(); // duman/tepe feneri amiral noktalarına
+        }
 
         // [M1] zamanla sürülen rota (sunucu): konum = f(gece süresi) → hızlı sarma/debug atlaması da tutarlı
         Vector3[] m_Arc; float[] m_ArcCum; int m_ArcRouteIdx, m_ArcCheckIdx; float m_ArcStart, m_ArcFinalSpeed;
@@ -125,18 +165,19 @@ namespace Fener.Gameplay
             if (!m_MailWarned && eta < b.mailWarnSeconds)
             {
                 m_MailWarned = true;
-                Sfx.PlayNet("ship_horn", transform.position);
+                Sfx.PlayNet(HornId, transform.position);
                 if (nm != null) { nm.MailWarnServer(); if (nm.Mail != MailState.Crashed) nm.SetMailServer(nm.HourForElapsed(m_PassElapsed.Value), MailState.Approaching); }
             }
             if (!m_Approaching.Value && eta < b.mailWarnSeconds + 10f) m_Approaching.Value = true;
-            if (!m_MailWindow && eta < b.mailWindowSeconds * 0.5f) { m_MailWindow = true; m_MailDark = 0f; m_MailFogSilent = 0f; }
+            float win = WindowSeconds; // [M6] amiral gemisi: daha uzun pencere, daha az karanlık toleransı
+            if (!m_MailWindow && eta < win * 0.5f) { m_MailWindow = true; m_MailDark = 0f; m_MailFogSilent = 0f; }
             if (!m_MailWindow) return;
             var lh = Lighthouse.Instance;
             bool ok = lh != null ? lh.IsBeamFunctional : (nm != null && nm.LampOn);
             if (!ok) m_MailDark += dt;
             // [M3] sis: gemi geçerken sis düdüğü son ~8 sn içinde ötmüş olmalı; toplam sessizlik sınırı aşılırsa kayalara biner
             if (!FogManager.HornOkForPass) m_MailFogSilent += dt;
-            if (m_MailFogSilent > FogManager.SilentFailSeconds && m_MailDark <= b.mailFailDarkSeconds)
+            if (m_MailFogSilent > FogManager.SilentFailSeconds && m_MailDark <= FailDarkSeconds)
             {
                 m_Evaluated = true;
                 StartCrashServer();
@@ -145,14 +186,14 @@ namespace Fener.Gameplay
                 Debug.Log("[FENER] Posta gemisi sisi kaybetti: düdük çalınmadı");
                 return;
             }
-            if (m_MailDark > b.mailFailDarkSeconds)
+            if (m_MailDark > FailDarkSeconds)
             {
                 m_Evaluated = true;
                 StartCrashServer();
                 if (m_Manager != null) m_Manager.OnMailCrashServer(this);
                 return;
             }
-            if (el >= m_PassElapsed.Value + b.mailWindowSeconds * 0.5f)
+            if (el >= m_PassElapsed.Value + win * 0.5f)
             {
                 m_Evaluated = true;
                 m_State.Value = ShipState.Passed; m_Approaching.Value = false;
@@ -202,7 +243,9 @@ namespace Fener.Gameplay
             if (!s_All.Contains(this)) s_All.Add(this);
             m_State.OnValueChanged += HandleState;
             m_Approaching.OnValueChanged += HandleApproaching;
-            m_Mail.OnValueChanged += HandleMail; ApplyMailLook();
+            m_Mail.OnValueChanged += HandleMail;
+            m_Flagship.OnValueChanged += HandleFlagship; // [M6]
+            ApplyMailLook();
         }
 
         public override void OnNetworkDespawn()
@@ -211,6 +254,7 @@ namespace Fener.Gameplay
             m_State.OnValueChanged -= HandleState;
             m_Approaching.OnValueChanged -= HandleApproaching;
             m_Mail.OnValueChanged -= HandleMail;
+            m_Flagship.OnValueChanged -= HandleFlagship;
         }
 
         public override void OnDestroy() { s_All.Remove(this); base.OnDestroy(); }
@@ -218,7 +262,10 @@ namespace Fener.Gameplay
         void HandleState(ShipState a, ShipState b)
         {
             if (b == ShipState.Crashing || b == ShipState.Wrecked)
+            {
                 if (shipLights != null) foreach (var l in shipLights) if (l != null) l.SetActive(false);
+                if (flagshipLights != null) foreach (var l in flagshipLights) if (l != null) l.SetActive(false); // [M6]
+            }
             if (b == ShipState.Wrecked) GameplayEvents.RaiseShipCrashed(this);
             try { OnStateChanged?.Invoke(b); } catch (Exception e) { Debug.LogException(e); }
         }
@@ -290,7 +337,7 @@ namespace Fener.Gameplay
                 if (!m_HornPlayed && eta < hornWarningSeconds)
                 {
                     m_HornPlayed = true;
-                    Sfx.PlayNet("ship_horn", transform.position);
+                    Sfx.PlayNet(HornId, transform.position);
                 }
                 float r = m_Manager != null ? m_Manager.CheckpointRadius : 30f;
                 if (FlatDist(transform.position, m_Checkpoint.Value) < r)
@@ -331,7 +378,7 @@ namespace Fener.Gameplay
             m_Approaching.Value = false;
             m_CrashTimer = 0f;
             m_State.Value = ShipState.Crashing;
-            Sfx.PlayNet("ship_horn", transform.position);
+            Sfx.PlayNet(HornId, transform.position);
         }
 
         void WreckServer()

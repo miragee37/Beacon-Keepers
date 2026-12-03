@@ -102,6 +102,50 @@ namespace Fener.Player
             if (Stamina <= 0f) IsExhausted = true;
         }
 
+        // ---------------------------------------------------------------- [OMUZ v2] omuz hamlesi (dash yok)
+        // Eski: tıklama anında +2.5 m/sn VelocityChange (havada sönmüyordu → Jett dash hissi).
+        // Yeni: yalnız yerdeyken; birkaç FixedUpdate boyunca koşu hızından yumuşakça yavaşlayan "omuz kökleme".
+        // Hamle asla hız EKLEMEZ (yalnız yavaşlatır), toplam ileri yol ≤ bashLungeDistance. Sahip-yetkili fizik → ağda ışınlanma yok.
+        float m_BashLungeT = -1f, m_BashLungeDur, m_BashLungeV0;
+        Vector3 m_BashLungeDir;
+        const float BashLungeEndFraction = 0.25f; // hamle sonunda kalan hız oranı (sonra normal koşu devralır)
+
+        /// <summary>Sahip: omuz hamlesi başlatılabilir mi (yerde, ayakta, oturmuyor, zıplamıyor).</summary>
+        public bool CanBashLunge => IsOwner && IsSpawned && !IsGhost && !IsSeated && !ExternalControl && !MovementLocked
+            && IsGrounded && m_JumpBufferTimer <= 0f && m_BashLungeT < 0f && (Ragdoll == null || !Ragdoll.IsDown);
+        public bool IsBashLunging => m_BashLungeT >= 0f;
+
+        /// <summary>Sahip: omuz hamlesini başlat. Havadaysa/uygun değilse false.</summary>
+        public bool BeginBashLunge(Vector3 dir)
+        {
+            if (!CanBashLunge) return false;
+            dir = FenerUtil.Flat(dir);
+            if (dir.sqrMagnitude < 0.0001f) return false;
+            dir.Normalize();
+            var b = GameBalance.Current;
+            float v0 = Mathf.Clamp(Vector3.Dot(FenerUtil.Flat(m_Body.linearVelocity), dir), 0f, b.sprintSpeed * 1.05f);
+            m_BashLungeDir = dir;
+            m_BashLungeV0 = v0;
+            // yol = v0 * T * (k + (1-k)/2)  →  T = D / (v0 * (1+k)/2)
+            m_BashLungeDur = Mathf.Clamp(b.bashLungeDistance / Mathf.Max(0.5f, v0 * (1f + BashLungeEndFraction) * 0.5f), 0.15f, 0.35f);
+            m_BashLungeT = 0f;
+            return true;
+        }
+
+        /// <summary>FixedUpdate (yerde): hamle süresince düzlem hızı değişimi. Yalnız yavaşlatır.</summary>
+        Vector3 BashLungeDelta(Vector3 planeVel, Vector3 n, float dt)
+        {
+            m_BashLungeT += dt;
+            float u = Mathf.Clamp01(m_BashLungeT / Mathf.Max(0.01f, m_BashLungeDur));
+            if (u >= 1f) m_BashLungeT = -1f;
+            float s = u * u * (3f - 2f * u);
+            Vector3 dir = Vector3.ProjectOnPlane(m_BashLungeDir, n);
+            dir = dir.sqrMagnitude > 0.0001f ? dir.normalized : m_BashLungeDir;
+            float along = Mathf.Max(0f, Vector3.Dot(planeVel, dir));
+            float spd = Mathf.Min(m_BashLungeV0 * Mathf.Lerp(1f, BashLungeEndFraction, s), along); // asla hızlanmaz
+            return Vector3.ClampMagnitude(dir * spd - planeVel, 90f * dt);
+        }
+
         /// <summary>[ŞİŞ] Sahip: bu zamana kadar (Time.time) stamina ×2 dolar, koşu ×0.5 harcar (kızarmış şiş).</summary>
         public float StaminaBoostUntil { get; set; }
         public bool HasStaminaBoost => Time.time < StaminaBoostUntil;
@@ -493,6 +537,7 @@ namespace Fener.Player
 
             if (Ragdoll != null && Ragdoll.IsDown)
             {
+                m_BashLungeT = -1f; // [OMUZ v2]
                 m_Body.AddForce(gravity, ForceMode.Acceleration);
                 TrackFall(b);
                 return;
@@ -543,6 +588,7 @@ namespace Fener.Player
                 Vector3 target = inputMag > 0.001f ? Vector3.ProjectOnPlane(wish, n).normalized * speed * inputMag : Vector3.zero;
                 float control = slippery ? b.slipperyControl : 1f;
                 Vector3 delta = Vector3.ClampMagnitude(target - planeVel, b.groundAcceleration * control * dt);
+                if (m_BashLungeT >= 0f) delta = BashLungeDelta(planeVel, n, dt); // [OMUZ v2] hamle girişi devralır
                 m_Body.AddForce(delta, ForceMode.VelocityChange);
 
                 // Eğimde kaymayı önle: yerçekiminin sadece normal bileşeni (kayganda tamamı)
@@ -557,6 +603,7 @@ namespace Fener.Player
             }
             else
             {
+                m_BashLungeT = -1f; // [OMUZ v2] havaya çıkınca hamle biter (havada itiş yok)
                 Vector3 horiz = FenerUtil.Flat(vel);
                 Vector3 target = wish * speed * inputMag;
                 Vector3 delta = target - horiz;
@@ -568,7 +615,7 @@ namespace Fener.Player
             }
 
             // Zıplama
-            bool canJump = (IsGrounded || Time.time - m_LastGroundedTime < coyoteTime) && !m_JumpedThisAirborne
+            bool canJump = (IsGrounded || Time.time - m_LastGroundedTime < coyoteTime) && !m_JumpedThisAirborne && m_BashLungeT < 0f // [OMUZ v2] hamlede zıplama yok
                 && !(Carry != null && Carry.BlocksJump); // [SOLO] yardımcısız ağır taşımada zıplama yok
             if (m_JumpBufferTimer > 0f && canJump && !m_IsCrouching.Value)
             {

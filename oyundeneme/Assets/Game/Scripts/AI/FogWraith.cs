@@ -183,7 +183,11 @@ namespace Fener.AI
                 case WraithState.WindUp: WindUp(dt, frozen); break;
                 case WraithState.Vanishing:
                     m_StateTimer -= dt;
-                    if (m_StateTimer <= 0f) RelocateServer();
+                    if (m_StateTimer <= 0f)
+                    {
+                        if (m_Retire) { m_Motor.Stop(); if (NetworkObject != null && NetworkObject.IsSpawned) NetworkObject.Despawn(true); return; } // [M5] Kör Gece: ay geri gelince çekilir
+                        RelocateServer();
+                    }
                     break;
                 case WraithState.Idle:
                     SetState(WraithState.Hunting);
@@ -299,6 +303,16 @@ namespace Fener.AI
             if (nt != null && nt.IsSpawned) nt.Teleport(transform.position, transform.rotation, transform.localScale);
             m_Frozen.Value = false;
             SetState(WraithState.Appearing);
+        }
+
+        bool m_Retire;
+        /// <summary>[M5] SUNUCU: hortlak solup gider ve silinir (yeniden doğmaz). Kör Gece'de ay geri gelince ek hortlaklar için.</summary>
+        public void RetireServer()
+        {
+            if (!IsServer || !IsSpawned || m_Retire) return;
+            m_Retire = true;
+            m_Frozen.Value = false;
+            SetState(WraithState.Vanishing);
         }
 
         /// <summary>SUNUCU: dondur (BÖ! vb.).</summary>

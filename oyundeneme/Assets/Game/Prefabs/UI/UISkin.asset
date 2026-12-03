@@ -25,6 +25,30 @@ MonoBehaviour:
   - {fileID: 21300000, guid: 2f884d3dbfd0a22419ef33c15a619db0, type: 3}
   - {fileID: 21300000, guid: 20ce20589b9240e47a8dba6ea0c01555, type: 3}
   - {fileID: 21300000, guid: d29f418bdd2ac3b4fac131c14a772a19, type: 3}
+  canister: {fileID: 21300000, guid: c2ca4b43f530dbd4dbc82a03db3ec5d5, type: 3}
+  branch: {fileID: 21300000, guid: 776afb9d652779a439b039e8e371a18f, type: 3}
+  log: {fileID: 21300000, guid: 902029c1c47772442966cf61634f632f, type: 3}
+  chestKey: {fileID: 21300000, guid: 15c0ae367ebc93648bbfa9f6f67906ae, type: 3}
+  itemIcons:
+  - {fileID: 21300000, guid: e73e65742333a3149be36b1ba352b9e9, type: 3}
+  - {fileID: 21300000, guid: 73b2d5e030eab984f80e7bb1527af451, type: 3}
+  - {fileID: 21300000, guid: b8df95e8b0ffc4e4bbfc27951952289b, type: 3}
+  - {fileID: 21300000, guid: 5f12a627163a5244bbae50ad5d9f6be3, type: 3}
+  - {fileID: 21300000, guid: cd0c29df860c68341b7e830a8d58af2e, type: 3}
+  - {fileID: 21300000, guid: 239c977d7f7aebb42ad009e5e74055e0, type: 3}
+  - {fileID: 21300000, guid: 45c2ec3263e722a47bece5a626a03008, type: 3}
+  - {fileID: 21300000, guid: f53d4b795e14b00449c5cdc1772d5d3e, type: 3}
+  - {fileID: 21300000, guid: 00f2eea3d5cb22a4aaa6cbd4da72001e, type: 3}
+  itemIconKeys:
+  - "\u015Ei\u015Fede Mektup"
+  - Porselen Vazo
+  - "Pirin\xE7 Pusula"
+  - Eski Saat
+  - "Kristal K\xFCre"
+  - "Alt\u0131n \xC7an"
+  - "Gemi \xC7an\u0131"
+  - "G\xFCm\xFC\u015F Pusula"
+  - "Pirin\xE7 D\xFCrb\xFCn"
   hats:
   - {fileID: 21300000, guid: 22deca44e2875f146b0939ce9942f212, type: 3}
   - {fileID: 21300000, guid: a729f3d42d917b944b8d1a01087d304c, type: 3}

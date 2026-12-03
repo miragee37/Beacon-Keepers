@@ -120,7 +120,7 @@ namespace Fener.Gameplay
             var nm = NightManager.Instance;
             if (nm == null || !nm.IsNight || !IsComplete || m_ServerOil <= 0f) return;
             float dur = Mathf.Max(60f, nm.NightDuration);
-            float next = Mathf.Max(0f, m_ServerOil - drainPerNight / dur * Time.deltaTime);
+            float next = Mathf.Max(0f, m_ServerOil - drainPerNight * FinaleDirector.FaultRate / dur * Time.deltaTime); // [M6] Büyük Final: yağ daha çabuk biter
             // [OLAY YÖNETMENİ] "yağ azaldı" = KÜÇÜK talep (kurulum uyarısı). Yönetmen izin verene dek yağ eşikte bekler (uyarısız kurumasın).
             if (!m_LowWarned && next < lowThreshold && (m_LowTicket == null || m_LowTicket.IsFinished))
                 m_LowTicket = EventDirector.Request(EventKind.InstallWarning, EventSize.Small,

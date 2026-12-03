@@ -81,6 +81,11 @@ namespace Fener.Player
             {
                 useGrab = grab; prompt = grab.GetPrompt(m_Controller); actionable = true;
             }
+            // [CEP] elde küçük eşya (bidon/odun) varken de yerdeki küçük eşya [E] ile envantere alınır
+            else if (useInter == null && carrying && !ghost && grab != null && m_Controller.Inventory != null && grab.CanBeGrabbedBy(OwnerClientId) && m_Controller.Inventory.CanPocket(grab))
+            {
+                useGrab = grab; prompt = grab.GetPrompt(m_Controller); actionable = true;
+            }
 
             if (useInter != m_Interactable || useGrab != m_Grabbable)
             {
@@ -125,7 +130,14 @@ namespace Fener.Player
 
             if (m_Grabbable != null)
             {
-                if (GameInput.InteractPressed) { m_Controller.Carry.RequestGrab(m_Grabbable); m_NeedRelease = true; }
+                if (GameInput.InteractPressed)
+                {
+                    // [CEP] küçük eşya envantere (sunucu yer yoksa eskisi gibi ele verir), büyük eşya ele
+                    var inv = m_Controller.Inventory;
+                    if (inv != null && inv.CanPocket(m_Grabbable)) inv.RequestPocket(m_Grabbable);
+                    else m_Controller.Carry.RequestGrab(m_Grabbable);
+                    m_NeedRelease = true;
+                }
                 return;
             }
 

@@ -52,7 +52,7 @@ MonoBehaviour:
   reviveFuelCost: 8
   failKeepEarningsFraction: 0.5
   maxStrikes: 3
-  seasonNights: 3
+  seasonNights: 5
   shipsPerNightMin: 2
   shipsPerNightMax: 4
   shipSaluteBonus: 50

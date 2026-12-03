@@ -12,14 +12,26 @@ namespace Fener.Visual
         float m_Seed;
         Fener.Gameplay.Ship m_Ship;
 
-        void Start()
+        ParticleSystem m_Smoke2; // [M6] amiral gemisinin ikinci bacası
+        bool m_Started;
+
+        /// <summary>[M6] Görsel değiştiyse (amiral gemisi) fener/duman noktalarını yeniden hesapla.</summary>
+        public void Relayout() { if (m_Started) Layout(); }
+
+        static Transform Deep(Transform t, string n)
         {
-            m_Seed = Random.value * 10f;
-            // gövdenin yerel sınırları (ölçek hariç)
+            if (t.name == n) return t;
+            foreach (Transform c in t) { if (!c.gameObject.activeInHierarchy) continue; var r = Deep(c, n); if (r != null) return r; }
+            return null;
+        }
+
+        /// <summary>Gövdenin yerel sınırları (ölçek hariç); BowBeam (52 m ışık konisi) hariç.</summary>
+        Bounds HullBounds()
+        {
             var b = new Bounds(Vector3.zero, Vector3.zero); bool any = false;
             foreach (var r in GetComponentsInChildren<MeshRenderer>())
             {
-                if (r == null) continue;
+                if (r == null || r.name == StationAnchors.FlagshipBeamName) continue;
                 var mf = r.GetComponent<MeshFilter>(); if (mf == null || mf.sharedMesh == null) continue;
                 var lb = mf.sharedMesh.bounds;
                 Vector3 c = transform.InverseTransformPoint(r.transform.TransformPoint(lb.center));
@@ -28,10 +40,38 @@ namespace Fener.Visual
                 if (!any) { b = bb; any = true; } else b.Encapsulate(bb);
             }
             if (!any) b = new Bounds(new Vector3(0f, 3f, 0f), new Vector3(6f, 6f, 18f));
+            return b;
+        }
 
+        void Layout()
+        {
+            if (m_Mast == null || m_Smoke == null) return;
+            var b = HullBounds();
+            // [M6] amiral gemisi: sanatın noktaları (SmokeFore/SmokeAft/MastTop_Main) varsa onlar
+            var mastPt = Deep(transform, StationAnchors.FlagshipMastTopNames[1]);
+            var smokeF = Deep(transform, StationAnchors.FlagshipSmokeForeName);
+            var smokeA = Deep(transform, StationAnchors.FlagshipSmokeAftName);
+            m_Mast.localPosition = mastPt != null ? transform.InverseTransformPoint(mastPt.position) + Vector3.up * 0.6f
+                : new Vector3(b.center.x, b.max.y + 0.6f, b.center.z + b.extents.z * 0.25f);
+            m_Smoke.transform.localPosition = smokeF != null ? transform.InverseTransformPoint(smokeF.position)
+                : new Vector3(b.center.x, b.max.y - 0.4f, b.center.z - b.extents.z * 0.1f);
+            if (smokeA != null)
+            {
+                if (m_Smoke2 == null)
+                {
+                    m_Smoke2 = Instantiate(m_Smoke, transform);
+                    m_Smoke2.name = "FX_MailSmoke2";
+                    m_Smoke2.Play();
+                }
+                m_Smoke2.transform.localPosition = transform.InverseTransformPoint(smokeA.position);
+            }
+        }
+
+        void Start()
+        {
+            m_Seed = Random.value * 10f;
             m_Mast = new GameObject("FX_MastLight").transform;
             m_Mast.SetParent(transform, false);
-            m_Mast.localPosition = new Vector3(b.center.x, b.max.y + 0.6f, b.center.z + b.extents.z * 0.25f);
 
             var baseGlow = ParticlePresets.ResolveMaterial(ParticlePresets.MatSparkle);
             if (baseGlow != null)
@@ -62,7 +102,6 @@ namespace Fener.Visual
                 if (m_SmokeMat.HasProperty("_BaseColor")) m_SmokeMat.SetColor("_BaseColor", new Color(0.42f, 0.42f, 0.46f, 0.55f));
             }
             m_Smoke = MakeSystem("Smoke", transform, m_SmokeMat);
-            m_Smoke.transform.localPosition = new Vector3(b.center.x, b.max.y - 0.4f, b.center.z - b.extents.z * 0.1f);
             var sm = m_Smoke.main;
             sm.loop = true; sm.duration = 2f; sm.startLifetime = new ParticleSystem.MinMaxCurve(5f, 8f); sm.startSpeed = new ParticleSystem.MinMaxCurve(1.2f, 2.2f);
             sm.startSize = new ParticleSystem.MinMaxCurve(2.5f, 4.5f); sm.maxParticles = 60; sm.simulationSpace = ParticleSystemSimulationSpace.World;
@@ -75,6 +114,8 @@ namespace Fener.Visual
             sc.color = g2;
             var vel = m_Smoke.velocityOverLifetime; vel.enabled = true; vel.space = ParticleSystemSimulationSpace.World; vel.x = new ParticleSystem.MinMaxCurve(0.8f); vel.y = new ParticleSystem.MinMaxCurve(0.3f); vel.z = new ParticleSystem.MinMaxCurve(0.2f);
             m_Smoke.Play();
+            m_Started = true;
+            Layout();
         }
 
         static ParticleSystem MakeSystem(string name, Transform parent, Material mat)

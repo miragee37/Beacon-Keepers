@@ -1,4 +1,4 @@
-﻿// Merkezi oyuncu girdisi (yeni Input System, Keyboard.current / Mouse.current). InputBlocker açıkken oyun girdileri sıfır döner.
+// Merkezi oyuncu girdisi (yeni Input System, Keyboard.current / Mouse.current). InputBlocker açıkken oyun girdileri sıfır döner.
 // Tüm oyuncu bileşenleri girdiyi buradan okur; UI Esc/Tab'ı kendi okur.
 using Fener.Core;
 using UnityEngine;
@@ -16,9 +16,11 @@ namespace Fener.Player
         static bool Blocked => InputBlocker.IsBlocked;
         /// <summary>[İFADE ÇARKI] Çark açıkken (orta tuş basılı) bakış, sol/sağ tık ve tekerlek oyuna gitmez; hareket sürer.</summary>
         public static bool EmoteWheelOpen;
+        /// <summary>[İDDİA] Mancınık iddia fişi açıkken 1/2/3 alet yuvasına gitmez (fiş okur).</summary>
+        public static bool SlotKeysTaken;
         static bool MouseTaken => Blocked || EmoteWheelOpen;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { EmoteWheelOpen = false; }
+        static void ResetStatics() { EmoteWheelOpen = false; SlotKeysTaken = false; }
 
         static bool Held(Key k) { var kb = K; return !Blocked && kb != null && kb[k].isPressed; }
         static bool Pressed(Key k) { var kb = K; return !Blocked && kb != null && kb[k].wasPressedThisFrame; }
@@ -65,9 +67,11 @@ namespace Fener.Player
         public static bool EmoteWavePressed => Pressed(Key.Z);
         public static bool EmotePointPressed => Pressed(Key.X);
         public static bool EmoteDancePressed => Pressed(Key.C);
-        public static bool Slot1Pressed => Pressed(Key.Digit1);
-        public static bool Slot2Pressed => Pressed(Key.Digit2);
-        public static bool Slot3Pressed => Pressed(Key.Digit3);
+        public static bool Slot1Pressed => !SlotKeysTaken && Pressed(Key.Digit1);
+        public static bool Slot2Pressed => !SlotKeysTaken && Pressed(Key.Digit2);
+        public static bool Slot3Pressed => !SlotKeysTaken && Pressed(Key.Digit3);
+        public static bool Slot4Pressed => !SlotKeysTaken && Pressed(Key.Digit4); // [CEP] 5 yuva
+        public static bool Slot5Pressed => !SlotKeysTaken && Pressed(Key.Digit5);
 
         /// <summary>Bas-konuş (V). Arayüz açıkken de çalışır (pause menüsünde konuşabilmek için).</summary>
         public static bool PushToTalkHeld { get { var kb = K; return kb != null && kb.vKey.isPressed && Application.isFocused; } }

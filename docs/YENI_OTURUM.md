@@ -12,7 +12,7 @@ Yeni sohbette ilk iş bunu oku, sonra `docs/HANDOFF.md` (en üst bölüm) ve ger
 2. **Aynı anda en fazla 2 agent**, farklı alanlarda (ör. kod + sanat). Her agent **tek iş / tek uzmanlık**.
 3. **Agent'lar build ALMAZ, 2P test KOŞMAZ** — sadece derleme (+ prefab/sahne değiştiyse `GameBuilder.BuildAllBatch` doğrulaması). QA'yı aşama sonunda **stüdyo başkanı tek seferde** yapar (1 build + 1 `tools/run-2p-test.ps1` + toplu düzeltme).
 4. **Sormadan sırayla ilerle** (otopilot); her aşama bitince kısa haber ver.
-5. **Build teslimi:** `BeaconKeepers_Beta_0.X\BeaconKeepers.exe` (+ istenirse `BeaconKeepers_DEMO_0.X\BeaconKeepers_Demo.exe`). Her teslimde tam klasör adı + exe + değişiklik listesi + test edilmeyenler yaz.
+5. **Build teslimi (publisher 2026-12-03): HER SÜRÜMDE 3 BUILD** — `BeaconKeepers_Beta_0.X\BeaconKeepers.exe` + `BeaconKeepers_DEMO_0.X\BeaconKeepers_Demo.exe` + `BeaconKeepers_Playground_0.X\BeaconKeepers_Playground.exe`. Her teslimde tam klasör adı + exe + değişiklik listesi + test edilmeyenler yaz.
 6. **HIZLANMAMIZ LAZIM** (publisher): paralel 2 agent'ı boş bırakma, bir biter bitmez sıradakini başlat; QA'yı aşama sonuna sakla.
 7. Unity editörü agent'lar çalışırken KAPALI. Derleme/metot: `powershell -ExecutionPolicy Bypass -File tools/unity-run.ps1 -Method <Ns.Class.Method> [-Graphics]`. Testler `-mute` ile sessiz koşar.
 8. Lisans takılırsa (`Unity.Licensing.Client.exe` asılı kalır, CS0234 Netcode hataları): kullanıcıdan işlemi kapatmasını / yeniden başlatmasını iste, kendin öldürmeye çalışma.

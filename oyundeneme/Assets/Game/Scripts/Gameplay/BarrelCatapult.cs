@@ -24,7 +24,7 @@ using UnityEngine;
 
 namespace Fener.Gameplay
 {
-    public class BarrelCatapult : NetworkBehaviour
+    public partial class BarrelCatapult : NetworkBehaviour
     {
         public static BarrelCatapult Instance { get; private set; }
         /// <summary>Herkeste: bir atış sonuçlandı (true = ağa düştü).</summary>
@@ -198,7 +198,7 @@ namespace Fener.Gameplay
         public override void OnDestroy() { if (Instance == this) Instance = null; base.OnDestroy(); }
 
         void HandleNightStarted() { m_NightHits.Value = 0; m_NightMisses.Value = 0; m_NightBonks.Value = 0; m_NightLaunches.Value = 0; }
-        void HandleRunReset() { m_TotalHits.Value = 0; m_TotalMisses.Value = 0; m_Aim.Value = 0f; m_Power.Value = PowerDefault; UnloadServer(); m_Rider.Value = 0; }
+        void HandleRunReset() { m_TotalHits.Value = 0; m_TotalMisses.Value = 0; m_Aim.Value = 0f; m_Power.Value = PowerDefault; UnloadServer(); m_Rider.Value = 0; BetCancelServer(); }
 
         // ---------------------------------------------------------------- kol animasyonu (herkeste)
         void HandleShot(int a, int b) { if (b > a) { m_AnimT = 0f; m_ThunkDone = false; } }
@@ -258,6 +258,7 @@ namespace Fener.Gameplay
         // ---------------------------------------------------------------- sunucu döngüsü
         void ServerUpdate(float dt, bool complete, float armAngle)
         {
+            BetTickServer(); // [İDDİA]
             // nişan
             if (m_AimHolders.Count > 0)
             {
@@ -512,6 +513,7 @@ namespace Fener.Gameplay
             Sfx.PlayNet("catapult_creak", SeatPosition);
             if (NightManager.Instance != null) NightManager.Instance.BroadcastToast(Loc.Pack("cat.toast.boarded", p.Nickname), ToastKind.Info);
             Debug.Log($"[FENER] Mancınık: {p.Nickname} sepete bindi{(shoved ? " (itildi)" : "")}");
+            BetOpenServer(p); // [İDDİA]
             return true;
         }
 
@@ -521,6 +523,7 @@ namespace Fener.Gameplay
             if (!IsServer || !HasRider) return;
             Debug.Log($"[FENER] Mancınık: binici indi ({why ?? "-"})");
             m_Rider.Value = 0;
+            BetCancelServer(); // [İDDİA] fırlatılmadan indi → defter iptal
         }
 
         /// <summary>SAHİP: sepetten inmek iste ([Boşluk]).</summary>
@@ -545,6 +548,7 @@ namespace Fener.Gameplay
             float flight = fd.magnitude / Mathf.Max(1f, fv.magnitude);
             LaunchRiderRpc(feet, vel, flight + 1.6f, RpcTarget.Single(id, RpcTargetUse.Temp));
             m_NightLaunches.Value++;
+            BetLockServer(id); // [İDDİA] defter kapanır, sonuç inişte
             var nm = NightManager.Instance;
             if (nm != null)
             {
@@ -578,6 +582,7 @@ namespace Fener.Gameplay
             if (NightManager.Instance != null) NightManager.Instance.BroadcastToast(Loc.Pack(key, p.Nickname), kind == 1 ? ToastKind.Good : ToastKind.Info);
             RiderFxRpc(new NetworkObjectReference(p.NetworkObject), kind, pos);
             Debug.Log($"[FENER] Mancınık: {p.Nickname} indi → {(kind == 1 ? "AĞ" : kind == 3 ? "DENİZ" : "YER")} @ {pos}");
+            BetResolveServer(rp.Receive.SenderClientId, kind); // [İDDİA]
         }
 
         /// <summary>SAHİP: uçan oyuncu başka bir oyuncuya çarptı → o da devrilir (BONK).</summary>
@@ -591,6 +596,7 @@ namespace Fener.Gameplay
             if (pc == null || pc.OwnerClientId == rp.Receive.SenderClientId || pc.Ragdoll == null || pc.Ragdoll.IsDown) return;
             pc.Ragdoll.KnockdownServer(FenerUtil.Flat(vel).normalized * Mathf.Min(8f, vel.magnitude * 0.4f) + Vector3.up * 3f, 2f);
             m_NightBonks.Value++;
+            BetNoteBonkServer(rp.Receive.SenderClientId); // [İDDİA]
             BonkRpc(victim);
         }
 

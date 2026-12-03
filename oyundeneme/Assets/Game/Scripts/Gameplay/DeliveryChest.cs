@@ -80,13 +80,35 @@ namespace Fener.Gameplay
             var nm = NightManager.Instance;
             if (nm == null) return Loc.T("chest.name");
             if (!nm.IsNight) return Loc.T("chest.day");
-            if (viewer != null && viewer.Carry != null && viewer.Carry.HeldItem != null && viewer.Carry.HeldItem.GetComponent<ValuableItem>() != null)
-                return Loc.T("chest.hold");
+            var hv = HeldValuable(viewer);
+            if (hv != null) return Loc.F("chest.deposit", hv.Grabbable != null ? hv.Grabbable.LocalizedName : "", hv.Value); // [CEP] [E] Teslim et
             return Loc.F("chest.tonight", nm.NightEarnings, nm.Quota);
         }
-        public bool CanInteract(PlayerController viewer) => false;
+
+        static ValuableItem HeldValuable(PlayerController p)
+        {
+            var g = p != null && p.Carry != null ? p.Carry.HeldItem : null;
+            return g != null ? g.GetComponent<ValuableItem>() : null;
+        }
+
+        // [CEP] elde (cepten çekilmiş ya da taşınan) değerli eşya varken [E] → doğrudan teslim (içine bırakmak da hâlâ çalışır)
+        public bool CanInteract(PlayerController viewer)
+        {
+            var nm = NightManager.Instance;
+            return viewer != null && !viewer.IsGhost && (!onlyAtNight || (nm != null && nm.IsNight)) && HeldValuable(viewer) != null;
+        }
         public float HoldDuration => 0f;
-        public void OnInteractServer(ulong clientId) { }
+        public void OnInteractServer(ulong clientId)
+        {
+            if (!IsServer) return;
+            var p = PlayerController.Get(clientId);
+            var v = HeldValuable(p);
+            if (v == null || !CanInteract(p)) return;
+            if (Vector3.Distance(p.transform.position, transform.position) > 6f) return;
+            if (p.Carry != null) p.Carry.ReleaseServer(Vector3.zero);
+            m_Inside.Remove(v);
+            DepositServer(v);
+        }
 
         // ---------------------------------------------------------------- sunucu
         void Update()

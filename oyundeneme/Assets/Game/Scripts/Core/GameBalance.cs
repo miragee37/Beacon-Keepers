@@ -52,7 +52,7 @@ namespace Fener.Core
         [Tooltip("Kota süre referansı (sn): bu süreden uzun gecelerde kota orantılı artar")] public float quotaDurationReference = 1200f;
         [Tooltip("Sonsuz mod / tanımsız gece süresi (gerçek saniye) 22:00 → 06:00")] public float nightDurationSeconds = 1200f;
         [Tooltip("[M1] Sezon gecelerinin süresi (gerçek sn): Gece 1, 2, 3. Sonrası (sonsuz mod) nightDurationSeconds")]
-        public float[] nightDurations = { 1200f, 1200f, 1500f };
+        public float[] nightDurations = { 1200f, 1200f, 1500f, 1500f, 1500f }; // [M5] Gece 4 (Kör Gece) 25 dk · [M6] Gece 5 (Büyük Final) 25 dk
         [Tooltip("[M1] Eşya/yakıt/telgraf sayılarının referans gece süresi (sn) — eski 10 dk'lık gece")] public float spawnDurationReference = 600f;
         [Tooltip("Gece başlangıç saati (oyun saati)")] public float nightStartHour = 22f;
         [Tooltip("Gece bitiş saati (oyun saati, ertesi gün)")] public float nightEndHour = 6f;
@@ -81,7 +81,7 @@ namespace Fener.Core
         [Tooltip("Dirilme başına fenerden düşen yakıt")] public float reviveFuelCost = 8f;
         [Tooltip("Başarısız gecede korunan kazanç oranı")] public float failKeepEarningsFraction = 0.5f;
         [Tooltip("Kaç ihtarda kovulursunuz")] public int maxStrikes = 3;
-        [Tooltip("Sezon kaç gece")] public int seasonNights = 3;
+        [Tooltip("Sezon kaç gece ([M6] 5: Gece 4 = Kör Gece, Gece 5 = Büyük Final)")] public int seasonNights = 5;
 
         [Header("Gemiler")]
         [Tooltip("Gece başına en az küçük (bonus) gemi")] public int shipsPerNightMin = 2;
@@ -190,6 +190,7 @@ namespace Fener.Core
         [Tooltip("Omuz menzili (m)")] public float bashRange = 1.8f;
         [Tooltip("Sunucu doğrulaması: hedefe en fazla açı (derece)")] public float bashMaxAngle = 70f;
         [Tooltip("Bekleme (sn)")] public float bashCooldown = 4f;
+        [Tooltip("[OMUZ v2] Omuz hamlesinde oyuncunun en fazla ileri kayma yolu (m). Hamle hız eklemez, koşudan yumuşakça yavaşlatır.")] public float bashLungeDistance = 0.7f;
         [Tooltip("Harcanan stamina oranı (0-1, en fazla stamina'nın)")] [Range(0f, 1f)] public float bashStaminaCost = 0.4f;
         [Tooltip("Vurulan oyuncuya verilen hız (m/sn, koşu yönünde)")] public float bashPlayerForce = 7.5f;
         [Tooltip("Vurulan oyuncunun yerde kalma süresi (sn)")] public float bashKnockdownSeconds = 1.5f;
@@ -200,8 +201,8 @@ namespace Fener.Core
         // [M1] Posta gemisi yayı (GDD "ÇEKİRDEK DÖNGÜ v3"): gece başında ufukta belirir, bütün gece yaklaşır, gecenin
         // finalinde kayalık geçidinden geçer. Geçiş anı gecenin oranı olarak (0.8 × 20 dk = 16. dk ≈ 04:25).
         [Header("Posta gemisi")]
-        [Tooltip("[M1] 1. posta gemisinin geçiş anı (gecenin oranı): Gece 1, 2, 3")] public float[] mailPassFractions = { 0.8f, 0.8f, 0.76f };
-        [Tooltip("[M1] 2. posta gemisinin geçiş anı (gecenin oranı, 0 = yok): Gece 1, 2, 3 (Gece 3: iki gemi, farklı yönlerden)")] public float[] mailSecondPassFractions = { 0f, 0f, 0.84f };
+        [Tooltip("[M1] 1. posta gemisinin geçiş anı (gecenin oranı): Gece 1, 2, 3")] public float[] mailPassFractions = { 0.8f, 0.8f, 0.76f, 0.8f, 0.35f }; // [M5] Gece 4: ay kısmen geri geldikten sonra · [M6] Gece 5: 1. posta gemisi erken
+        [Tooltip("[M1] 2. posta gemisinin geçiş anı (gecenin oranı, 0 = yok): Gece 1, 2, 3 (Gece 3: iki gemi, farklı yönlerden)")] public float[] mailSecondPassFractions = { 0f, 0f, 0.84f, 0f, 0.6f };
         [Tooltip("[M1] Sonsuz mod: 1. / 2. gemi geçiş oranı (0 = yok)")] public Vector2 endlessMailPassFractions = new Vector2(0.76f, 0.84f);
         [Tooltip("[M1] Ufuk noktası: rota başından denize doğru ek mesafe (m)")] public float mailHorizonDistance = 520f;
         [Tooltip("[M1] Posta gemisi gece başından kaç sn sonra ufukta belirir")] public float mailAppearDelay = 4f;
@@ -210,6 +211,19 @@ namespace Fener.Core
         [Tooltip("Pencerede bu kadar sn (toplam) ışık yoksa gemi kayalara biner")] public float mailFailDarkSeconds = 4f;
         [Tooltip("Uyarı (telgraf + korna) geçişe kaç sn kala")] public float mailWarnSeconds = 60f;
         [Tooltip("Posta gemisi son yaklaşma hızı (m/sn): rota başından kayalığa ve sonrası")] public float mailShipSpeed = 6f;
+
+        // [M6] Gece 5 "BÜYÜK FİNAL": iki posta gemisi (mailPassFractions/mailSecondPassFractions[4]) + amiral gemisi; üç perde sırayla.
+        [Header("[M6] Büyük Final (sezonun son gecesi)")]
+        [Tooltip("Amiral gemisinin kayalık geçişi (gecenin oranı)")] public float finaleFlagshipFraction = 0.88f;
+        [Tooltip("Amiral gemisi son yaklaşma hızı = mailShipSpeed × bu (daha yavaş)")] public float flagshipSpeedFactor = 0.65f;
+        [Tooltip("Amiral gemisi geçiş penceresi = mailWindowSeconds × bu (daha uzun ışık ister)")] public float flagshipWindowFactor = 1.5f;
+        [Tooltip("Amiral gemisi karanlık toleransı = mailFailDarkSeconds × bu (daha az affeder)")] public float flagshipFailDarkFactor = 0.5f;
+        [Tooltip("Sanat yoksa yer tutucu: normal gemi görseli × bu")] public float flagshipScale = 1.6f;
+        [Tooltip("Amiral gemisi ödülü (akçe, kazanç çarpanıyla)")] public int flagshipReward = 500;
+        [Tooltip("Perde başlangıçları (gecenin oranı): 1 dev dalgalar, 2 sis dalgası, 3 fırtına")] public float[] finaleActFractions = { 0.2f, 0.4f, 0.64f };
+        [Tooltip("Perde 1: dev dalga sayısı ve aralığı (sn)")] public int finaleWaveCount = 3;
+        [Tooltip("Perde 1: dalgalar arası (sn)")] public float finaleWaveGap = 30f;
+        [Tooltip("Kurulum arızaları bu gece bu kat sık (jeneratör tıkanma, boru eklemi, vinç halatı, yağlayıcı, oto düdük yayı)")] public float finaleInstallFaultRate = 1.7f;
 
         // [TELGRAF+OMUZ] Müdürlük telgraf görevleri (isteğe bağlı, süreli, cezasız)
         [Header("Telgraf görevleri")]

@@ -109,7 +109,9 @@ namespace Fener.Items
                     Sfx.PlayNet(Sfx.LanternClick, transform.position);
                 }
                 // [v0.13] elden başka slota geçince fener gizlenir → söner (yalnız seçiliyken bırakılma geçişinde; yerdeki fenere dokunmaz)
-                bool eq = IsHeld && IsEquipped;
+                // [CEP] küçük eşya yuvasına (bidon/odun) geçince fener sönmez: kemerde yanmaya devam eder
+                var hold = Holder;
+                bool eq = IsHeld && (IsEquipped || (hold != null && hold.Inventory != null && hold.Inventory.LanternStaysOnBelt));
                 if (m_ServerWasEquipped && !eq && IsHeld && m_On.Value) SetOnServer(false);
                 m_ServerWasEquipped = eq;
                 // Ağ trafiğini azalt: 0.5 sn'lik değişimlerde veya uçlarda güncelle

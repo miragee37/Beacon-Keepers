@@ -128,6 +128,8 @@ namespace Fener.UI
             if (best != null) { key = "bd" + best.GetInstanceID(); root = best.transform; return root.position + Vector3.up * 1.6f; }
             // [TELGRAF+OMUZ] arıza yoksa açık telgrafın hedefi (çan, çıkrık, anahtar, martının düşürdüğü eşya)
             if (td != null && td.TryGetMarker(lp.transform.position, null, out var tp, out root, out key)) return tp;
+            // [M5] Kör Gece: çalan telsiz / açık SOS enkazı
+            if (SosDirector.TryGetMarker(lp.transform.position, out var sp, out key, out root)) return sp;
             return null;
         }
     }

@@ -145,7 +145,7 @@ namespace Fener.Gameplay
         }
 
         [Rpc(SendTo.ClientsAndHost)]
-        void PlungerRpc() { m_PlungerAnim = 1f; Sfx.Play("crank_ratchet", PlungerPos, 0.8f, 1.3f); }
+        void PlungerRpc() { m_PlungerAnim = 1f; Sfx.Play("flare_fuse", PlungerPos); } // [Ses M4–M6] fünye tunk + fitil cızırtısı (≈1 sn gecikmeyi doldurur)
 
         [Rpc(SendTo.ClientsAndHost)]
         void LaunchRpc(byte tube, Vector3 from, Vector3 to, float flight, bool misfire, double at)
@@ -233,7 +233,18 @@ namespace Fener.Gameplay
         void Update()
         {
             float dt = Time.deltaTime;
-            if (m_Delay > 0f) { m_Delay -= dt; if (m_Delay <= 0f) { if (m_Shell != null) m_Shell.SetActive(true); Sfx.Play(Sfx.FlareIgnite, m_From, 1f, 1.2f); Sfx.Play("catapult_whoosh", m_From, 0.8f, 1.4f); } return; }
+            if (m_Delay > 0f)
+            {
+                m_Delay -= dt;
+                if (m_Delay <= 0f)
+                {
+                    if (m_Shell != null) m_Shell.SetActive(true);
+                    Sfx.Play(Sfx.FlareIgnite, m_From, 0.7f, 1.2f);
+                    // [Ses M4–M6] uçan fişek ıslığı (ters giden: yalpalayan cızırtı), fişeği izler
+                    m_Whistle = Fener.Audio.AudioManager.PlayAttached(m_Mis ? "flare_dud" : "flare_whistle", m_Shell != null ? m_Shell.transform : transform, false, 1f, m_Mis ? 1f : 2.3f / m_Flight);
+                }
+                return;
+            }
             if (!m_Burst)
             {
                 m_T += dt / m_Flight;
@@ -267,7 +278,9 @@ namespace Fener.Gameplay
             m_Ls.shape = LightSourceShape.Sphere; m_Ls.range = m_Mis ? 7f : m_Range; m_Ls.freezesWraiths = true; m_Ls.requireLineOfSight = false;
             m_Ls.controlledLight = null; m_Ls.IsOn = true;
             try { ParticlePresets.SpawnBreakBurst(m_To, m_Mis ? new Color(1f, 0.5f, 0.2f) : new Color(1f, 0.9f, 0.6f), m_Mis ? 14 : 28); } catch { }
-            Sfx.Play("lightning_crack", m_To, m_Mis ? 0.7f : 0.45f, 1.7f);
+            Fener.Audio.AudioManager.StopHandle(m_Whistle, 0.05f);
+            Sfx.Play("flare_pop", m_To, m_Mis ? 0.75f : 1f, m_Mis ? 1.25f : 1f); // [Ses M4–M6] "pof" + çıtırtı (ters giden: küçük, tiz)
         }
+        Fener.Audio.SoundHandle m_Whistle;
     }
 }

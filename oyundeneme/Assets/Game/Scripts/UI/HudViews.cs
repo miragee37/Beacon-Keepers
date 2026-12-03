@@ -552,6 +552,7 @@ namespace Fener.UI
         public RectTransform battery;
         public Image batteryFill;
         public Image lampOn;
+        [Tooltip("[CEP] küçük eşya yığın adedi (x3)")] public Text count;
         [NonSerialized] public float lift;
         [NonSerialized] public float prevBattery = -1f, batteryFlash;
     }
@@ -564,8 +565,8 @@ namespace Fener.UI
         public Sprite frameNormal, frameSelected;
         public Text toolName;
         float m_NameTimer; int m_LastSel = -2;
-        public struct SlotData { public Sprite icon; public bool has; public bool isLantern; public float battery01; public bool lanternOn; public string name; }
-        public SlotData[] Data = new SlotData[3];
+        public struct SlotData { public Sprite icon; public bool has; public bool isLantern; public float battery01; public bool lanternOn; public string name; public int count; public string initial; }
+        public SlotData[] Data = new SlotData[5];
         public int Selected { get; set; } = -1;
         public bool Visible { get; set; } = true;
 
@@ -605,6 +606,14 @@ namespace Fener.UI
                     if (s.battery != null) s.battery.localScale = Vector3.one * (1f + 0.45f * Mathf.SmoothStep(0f, 1f, s.batteryFlash) + (low ? 0.15f : 0f));
                 }
                 if (s.lampOn != null) { UIUtil.SetActive(s.lampOn, d.has && d.isLantern && d.lanternOn); }
+                if (s.count != null)
+                {
+                    // [CEP] yığın adedi; ikonu olmayan eşyada adın baş harfi
+                    bool showCount = d.has && d.count > 1, showInitial = d.has && d.icon == null && !string.IsNullOrEmpty(d.initial);
+                    UIUtil.SetActive(s.count, showCount || showInitial);
+                    if (showCount) s.count.text = "x" + d.count;
+                    else if (showInitial) s.count.text = d.initial;
+                }
             }
             if (toolName != null)
             {

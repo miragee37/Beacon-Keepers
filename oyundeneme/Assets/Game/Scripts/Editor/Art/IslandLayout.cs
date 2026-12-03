@@ -246,6 +246,17 @@ namespace Fener.EditorTools.Art
             Place(Load(P + "/Props/Barrel"), wreck, G(-80.5f, 2f, 0.1f), 0f).transform.rotation = Quaternion.Euler(90f, 20f, 0f);
             Place(Load(P + "/Props/Fence_Broken"), wreck, G(-74f, -9f, 0.1f), 75f);
 
+            // --- [M5 sanat] telsiz kulübesi + kıyı enkaz yığınları (her sahnede kalıcı; kod StationAnchors / adla bulur)
+            var m5 = Group(root, "Props/M5");
+            Place(Load(P + "/Visual/" + StationAnchors.RadioHutName), m5, StationAnchors.RadioHutPos, StationAnchors.RadioHutYaw);
+            for (int i = 0; i < StationAnchors.WreckSiteCount; i++)
+                Place(Load(P + "/Visual/" + StationAnchors.WreckSitePrefix + i), m5, StationAnchors.WreckSitePos(i), StationAnchors.WreckSiteYaw(i));
+
+            // --- [M6 sanat] final gecesi süsü (iskele flamaları + fener çelengi). Varsayılan KAPALI; Gece 5'te kod açar (StationAnchors.FinalDecorPath).
+            var m6 = Group(root, StationAnchors.M6GroupPath);
+            var finalDecor = Place(Load(P + "/Visual/" + StationAnchors.FinalDecorName), m6, Vector3.zero, 0f, 1f, false);
+            if (finalDecor != null) finalDecor.SetActive(false);
+
             // --- [M2 sanat] kamp ateşi oturakları, kurulum noktaları, depo, mancınık, ağ
             Stations(root, includeGameplayProps);
 
@@ -274,7 +285,8 @@ namespace Fener.EditorTools.Art
             if (go == null) return;
             EnsureZones();
             bool kill = StationAnchors.PipeRouteDistance(x, z) < pipePad || StationAnchors.M3ClearDistance(x, z) < pipePad * 0.5f // [M3] vinç/zipline hattı, düdükler, kayalar
-                     || StationAnchors.M4ClearDistance(x, z) < pipePad * 0.5f; // [M4] ray, lamba kabloları/direkleri, jeneratör, fişek rampası, kızak yolu, fırtına ağaçları
+                     || StationAnchors.M4ClearDistance(x, z) < pipePad * 0.5f // [M4] ray, lamba kabloları/direkleri, jeneratör, fişek rampası, kızak yolu, fırtına ağaçları
+                     || StationAnchors.M5ClearDistance(x, z) < pipePad * 0.5f; // [M5] telsiz kulübesi + iz, enkaz yığınları
             for (int i = 0; !kill && i < s_Zones.Length; i++)
             {
                 float r = s_ZoneR[i] * Mathf.Max(0.5f, zoneScale / 2.5f);

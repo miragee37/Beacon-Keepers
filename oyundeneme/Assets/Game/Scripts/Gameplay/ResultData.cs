@@ -25,6 +25,7 @@ namespace Fener.Gameplay
         public int launches;        // [M2] mancınıkla fırlatıldığı (NightPlayerLaunches)
         public int skewersCooked;   // [ŞİŞ] yediği kızarmış şiş
         public int skewersBurnt;    // [ŞİŞ] yediği kömür (yanık şiş)
+        public int betNet;          // [İDDİA] mancınık iddiası net akçe (+/−)
 
         public string Name => name.ToString();
 
@@ -44,6 +45,7 @@ namespace Fener.Gameplay
             s.SerializeValue(ref launches);
             s.SerializeValue(ref skewersCooked);
             s.SerializeValue(ref skewersBurnt);
+            s.SerializeValue(ref betNet); // [İDDİA]
         }
     }
 
@@ -85,6 +87,13 @@ namespace Fener.Gameplay
         public int catapultHits;         // [M2] varil mancınığı: ağa düşen / ıska
         public int catapultMisses;
         public uint stationsBuiltMask; // [M4 UI] bu gece tamamlanan kurulumlar, bit = StationCatalog.AllIds sırası (eski FixedString128 id listesi taşabiliyordu)
+        public bool eclipse;             // [M5] Kör Gece: bu gece ay tutuldu mu
+        public int eclipseDarkSeconds;   // [M5] zifiri karanlıkta geçen sn
+        public byte sosCalls, sosAnswered, sosFound, sosTotal; // [M5] telsiz SOS: çağrı / açılan, enkaz eşyası teslim / toplam
+        public int sosBonus;             // [M5] SOS ikramiyesi (akçe)
+        public bool finale;              // [M6] Büyük Final gecesi
+        public byte finaleShips;         // [M6] 2 bit × 3: posta I, posta II, amiral (FinaleDirector.Ship*)
+        public int runNightsOk;          // [M6] koşuda başarıyla tutulan gece (sezon mektubu istatistiği)
         public PlayerNightStats[] players;
 
         public NightFailReason FailReason => (NightFailReason)failReason;
@@ -120,6 +129,9 @@ namespace Fener.Gameplay
             s.SerializeValue(ref catapultHits);
             s.SerializeValue(ref catapultMisses);
             s.SerializeValue(ref stationsBuiltMask);
+            s.SerializeValue(ref eclipse); s.SerializeValue(ref eclipseDarkSeconds); // [M5]
+            s.SerializeValue(ref sosCalls); s.SerializeValue(ref sosAnswered); s.SerializeValue(ref sosFound); s.SerializeValue(ref sosTotal); s.SerializeValue(ref sosBonus);
+            s.SerializeValue(ref finale); s.SerializeValue(ref finaleShips); s.SerializeValue(ref runNightsOk); // [M6]
             int n = players != null ? players.Length : 0;
             s.SerializeValue(ref n);
             if (s.IsReader) players = new PlayerNightStats[n];
@@ -148,13 +160,38 @@ namespace Fener.Gameplay
             }
         }
 
+        /// <summary>[M5] Kör Gece rapor satırı (ay kaç dk zifiri + telsiz SOS sonucu).</summary>
+        public string EclipseLine
+        {
+            get
+            {
+                int min = Mathf.Max(0, Mathf.RoundToInt(eclipseDarkSeconds / 60f));
+                if (sosTotal > 0) return Loc.F("res.eclipseSos", min, sosFound, sosTotal, sosBonus);
+                if (sosCalls > 0) return Loc.F("res.eclipseMissed", min);
+                return Loc.F("res.eclipse", min);
+            }
+        }
+
+        /// <summary>[M6] Büyük Final gemi durumu (yuva 0, 1 posta; 2 amiral).</summary>
+        public byte FinaleShip(int slot) => (byte)((finaleShips >> (slot * 2)) & 3);
+
+        static string FinaleWord(byte st) => Loc.T(st == 2 ? "fin.ship.ok" : st == 3 ? "fin.ship.lost" : "fin.ship.none");
+
+        /// <summary>[M6] "Büyük Final: posta I geçti · posta II geçti · amiral gemisi geçti."</summary>
+        public string FinaleLine => Loc.F("res.finale", FinaleWord(FinaleShip(0)), FinaleWord(FinaleShip(1)), FinaleWord(FinaleShip(2)));
+
+        /// <summary>[M6] Sezon sonu mektubuna eklenen istatistik paragrafı.</summary>
+        public string SeasonStatsText => Loc.F("fin.letterStats", Mathf.Max(runNightsOk, NightNumber), strikesAfter, teamMoneyAfter, shipsSaluted)
+                                         + (finale && FinaleShip(2) == 2 ? "\n" + Loc.T("fin.letterFlag") : "");
+
         /// <summary>Daktilo ile satır satır yazılacak rapor satırları.</summary>
         public List<string> ReportLines()
         {
             var l = new List<string>();
             if (Modifier != ModifierType.None) l.Add(Loc.F("res.mod", ModifierCatalog.Name(Modifier)));
             l.Add(Loc.F("res.delivered", earnings, quota));
-            if (mailState == (byte)MailState.Passed) l.Add(Loc.T("res.mailOk"));
+            if (finale) l.Add(FinaleLine); // [M6] Büyük Final: 3 geminin durumu (posta satırı yerine)
+            else if (mailState == (byte)MailState.Passed) l.Add(Loc.T("res.mailOk"));
             else if (mailState == (byte)MailState.Crashed) l.Add(Loc.T("res.mailLost"));
             l.Add(Loc.F("res.ships", shipsSaluted, shipsCrashed));
             l.Add(Loc.F("res.items", itemsDelivered, itemsBroken));
@@ -163,6 +200,7 @@ namespace Fener.Gameplay
             string built = BuiltTonightText;
             if (built.Length > 0) l.Add(Loc.F("res.built", built)); // [M2 UI]
             if (catapultHits + catapultMisses > 0) l.Add(Loc.F("res.catapult", catapultHits, catapultMisses));
+            if (eclipse) l.Add(EclipseLine); // [M5] Kör Gece
             if (success) l.Add(Loc.F("res.kept", keptEarnings));
             else
             {
@@ -188,6 +226,7 @@ namespace Fener.Gameplay
             var list = new List<ResultAward>();
             if (players == null || players.Length == 0) return list;
             AddAward(list, Loc.T("aw.launch"), p => p.launches, v => Loc.F("aw.launchV", v.ToString("0", Loc.Culture))); // [M2] mancınık (ilk sırada: en fazla 4 satır gösterilir)
+            AddAward(list, Loc.T("aw.bet"), p => p.betNet, v => Loc.F("aw.betV", v.ToString("0", Loc.Culture))); // [İDDİA] en kârlı iddiacı (yalnız artıdaysa)
             AddAward(list, Loc.T("aw.cook"), p => p.skewersCooked, v => Loc.F("aw.cookV", v.ToString("0", Loc.Culture))); // [ŞİŞ] easter egg: nadir, öne
             AddAward(list, Loc.T("aw.coal"), p => p.skewersBurnt, v => Loc.F("aw.coalV", v.ToString("0", Loc.Culture)));
             AddAward(list, Loc.T("aw.clumsy"), p => p.itemsBroken, v => Loc.F("aw.clumsyV", v.ToString("0", Loc.Culture)));

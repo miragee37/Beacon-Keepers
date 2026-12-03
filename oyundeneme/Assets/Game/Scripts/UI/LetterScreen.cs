@@ -66,7 +66,10 @@ namespace Fener.UI
         }
 
         public void ShowFired() { Setup(Mode.Fired); Open(); transform.SetAsLastSibling(); }
-        public void ShowSeason() { Setup(Mode.Season); Open(); transform.SetAsLastSibling(); }
+        public void ShowSeason() => ShowSeason(null);
+        /// <summary>[M6] Sezon sonu mektubu + istatistik paragrafı (Büyük Final raporundan).</summary>
+        public void ShowSeason(string stats) { m_SeasonStats = stats; Setup(Mode.Season); Open(); transform.SetAsLastSibling(); }
+        string m_SeasonStats;
         /// <summary>[DEMO] 3. gecenin sonunda: teşekkür + tam sürümde neler var + istek listesi + ana menüye dön.</summary>
         public void ShowDemoEnd()
         {
@@ -87,7 +90,8 @@ namespace Fener.UI
                 body.supportRichText = true;
                 body.text = m == Mode.Demo
                     ? string.Join("\n\n", Loc.Lines("demo.body"))
-                    : string.Join("\n\n", m == Mode.Fired ? UIStrings.FiredBody : UIStrings.SeasonBody);
+                    : string.Join("\n\n", m == Mode.Fired ? UIStrings.FiredBody : UIStrings.SeasonBody)
+                      + (m == Mode.Season && !string.IsNullOrEmpty(m_SeasonStats) ? "\n\n<i>" + m_SeasonStats + "</i>" : ""); // [M6]
             }
             if (signature != null) signature.text = UIStrings.FiredSign;
             if (stampText != null) stampText.text = m == Mode.Fired ? UIStrings.FiredStamp : m == Mode.Demo ? Loc.T("demo.stamp") : UIStrings.SeasonStamp;

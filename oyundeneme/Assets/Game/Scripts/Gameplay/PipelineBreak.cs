@@ -64,7 +64,7 @@ namespace Fener.Gameplay
             m_Joint.Value = (sbyte)j; m_Phase.Value = (byte)Phase.Loose; m_LooseT = looseSeconds;
             var nm = NightManager.Instance;
             if (nm != null) nm.BroadcastToast(Loc.Pack("pipe.loose"), ToastKind.Warning);
-            Sfx.PlayNet("rope_creak", JointPos(j));
+            Sfx.PlayNet("pipe_creak", JointPos(j));
             Debug.Log($"[FENER] Boru hattı: eklem {j} gevşedi (uyarı)");
             return true;
         }
@@ -103,7 +103,7 @@ namespace Fener.Gameplay
             var st = State;
             if (st == Phase.None)
             {
-                m_NextT -= dt * (StormManager.IsStormy ? 2f : 1f);
+                m_NextT -= dt * (StormManager.IsStormy ? 2f : 1f) * FinaleDirector.FaultRate; // [M6] Büyük Final: daha sık
                 if (m_NextT <= 0f && (m_Ticket == null || m_Ticket.IsFinished))
                 {
                     m_NextT = Random.Range(interval.x, interval.y);
@@ -118,7 +118,7 @@ namespace Fener.Gameplay
                 {
                     m_Phase.Value = (byte)Phase.Burst;
                     Vector3 p = JointPos(Mathf.Max(0, m_Joint.Value));
-                    Sfx.PlayNet("rope_snap", p); Sfx.PlayNet(Sfx.ImpactMetal, p);
+                    Sfx.PlayNet("pipe_burst", p);
                     nm.BroadcastToast(Loc.Pack("pipe.burst"), ToastKind.Danger);
                     Debug.Log("[FENER] Boru hattı: eklem KOPTU, akış durdu");
                 }
@@ -131,6 +131,7 @@ namespace Fener.Gameplay
             }
         }
 
+        Fener.Audio.SoundHandle m_SpraySnd;
         void Visuals(float dt)
         {
             var st = State;
@@ -147,11 +148,17 @@ namespace Fener.Gameplay
             m_ShownJoint = j;
             bool burst = st == Phase.Burst;
             if (m_Spray != null) { if (burst && !m_Spray.isPlaying) m_Spray.Play(); else if (!burst && m_Spray.isPlaying) m_Spray.Stop(); }
+            // [Ses M4–M6] kopuk eklemde fışkırma döngüsü (3D, eklemde)
+            if (burst && m_Spray != null)
+            {
+                if (!m_SpraySnd.IsValid || !m_SpraySnd.IsPlaying) m_SpraySnd = Fener.Audio.AudioManager.PlayAttached("pipe_spray", m_Spray.transform, true, 1f, 1f);
+            }
+            else if (m_SpraySnd.IsValid) { m_SpraySnd.Stop(0.4f); m_SpraySnd = Fener.Audio.SoundHandle.None; }
             if (m_Puddle != null && m_Puddle.gameObject.activeSelf != burst) m_Puddle.gameObject.SetActive(burst);
             if (st == Phase.Loose && j >= 0)
             {
                 m_CreakT -= dt;
-                if (m_CreakT <= 0f) { m_CreakT = Random.Range(3f, 5f); var me = PlayerController.Local; if (me != null && Vector3.Distance(me.transform.position, JointPos(j)) < 18f) Sfx.Play("valve_squeak", JointPos(j), 0.6f, 0.7f); }
+                if (m_CreakT <= 0f) { m_CreakT = Random.Range(3f, 5f); var me = PlayerController.Local; if (me != null && Vector3.Distance(me.transform.position, JointPos(j)) < 22f) Sfx.Play("pipe_creak", JointPos(j), 0.75f); }
             }
         }
 

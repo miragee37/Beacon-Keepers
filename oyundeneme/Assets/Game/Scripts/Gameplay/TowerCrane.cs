@@ -175,7 +175,7 @@ namespace Fener.Gameplay
             // aşınma → yıpranma → kopma (yalnız gece; uyarılı)
             if (raising)
             {
-                m_Wear += dt;
+                m_Wear += dt * FinaleDirector.FaultRate; // [M6] Büyük Final: halat daha çabuk yıpranır
                 bool night = nm != null && nm.IsNight;
                 if (RopeState == Fray.Ok && night && m_Wear >= m_WearLimit)
                 {

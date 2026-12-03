@@ -88,6 +88,35 @@ namespace Fener.Items
         float m_ExternalLockUntil;
         bool m_ExternalKinematic;
 
+        // ---------------------------------------------------------------- [CEP] küçük eşya envanteri
+        /// <summary>Cepte değil.</summary>
+        public const ulong NoPocket = ulong.MaxValue;
+        // Cepteki eşya ağda DOĞMUŞ kalır (referanslar/kimlik bozulmaz) ama gizli + çarpışmasız + kinematiktir; Grabbable.All'dan çıkar.
+        readonly NetworkVariable<ulong> m_PocketOwner = new NetworkVariable<ulong>(NoPocket);
+        Renderer[] m_Renderers; bool[] m_RendererOn; bool[] m_ColliderOn; Light[] m_Lights; bool[] m_LightOn;
+        bool m_AppliedPocket;
+        float m_PocketFollowTimer, m_PocketOrphanTime;
+        Vector3 m_PocketLastOwnerPos;
+        int m_PocketKind = -1;
+        /// <summary>[CEP] Bir oyuncunun envanterinde (gizli) mi?</summary>
+        public bool IsPocketed => IsSpawned && m_PocketOwner.Value != NoPocket;
+        public ulong PocketOwnerClientId => m_PocketOwner.Value;
+        /// <summary>[CEP] Tek kişilik küçük eşya mı (yakıt bidonu, dal/odun, ≤10 kg değerli eşya, sandık anahtarı)? Envantere girer.</summary>
+        public bool IsPocketable
+        {
+            get
+            {
+                if (m_PocketKind < 0)
+                {
+                    bool kind = GetComponent<FuelContainer>() != null || GetComponent<Firewood>() != null || GetComponent<ValuableItem>() != null || displayName == "Sandık Anahtarı";
+                    m_PocketKind = kind && GetComponent<StationPartItem>() == null ? 1 : 0;
+                }
+                return m_PocketKind == 1 && !RequiresTwo && Mass <= 10f;
+            }
+        }
+        /// <summary>[CEP] Aynı türden eşyalar aynı yuvada yığılır (prefab'daki Türkçe ad).</summary>
+        public string PocketKey => displayName;
+
         // ---------------------------------------------------------------- genel özellikler
         public string DisplayName { get => displayName; set => displayName = value; }
         /// <summary>[POLISH] Seçili dildeki ad (prefab'daki Türkçe ad tabloda çevrilir).</summary>
@@ -169,6 +198,11 @@ namespace Fener.Items
             m_Body = GetComponent<Rigidbody>();
             m_Body.mass = Mathf.Max(0.05f, mass);
             m_Colliders = GetComponentsInChildren<Collider>(true);
+            m_ColliderOn = new bool[m_Colliders.Length];
+            m_Renderers = GetComponentsInChildren<Renderer>(true);
+            m_RendererOn = new bool[m_Renderers.Length];
+            m_Lights = GetComponentsInChildren<Light>(true);
+            m_LightOn = new bool[m_Lights.Length];
             m_NetTransform = GetComponent<NetworkTransform>();
             if (m_NetTransform != null) m_NetTransform.AuthorityMode = NetworkTransform.AuthorityModes.Server;
             if (gameObject.layer == Layers.Default) gameObject.layer = Layers.Item;
@@ -178,6 +212,7 @@ namespace Fener.Items
         {
             if (!s_All.Contains(this)) s_All.Add(this);
             m_Holders.OnListChanged += HandleListChanged;
+            m_PocketOwner.OnValueChanged += HandlePocketChanged;
             if (IsServer)
             {
                 // [v0.10.1] doğma = ışınlanma: eşya bir kez durana kadar "yerleşiyor" (gelgit dalgası/enkaz üst üste doğunca itişme hasarı yok)
@@ -192,12 +227,16 @@ namespace Fener.Items
                 m_Body.interpolation = RigidbodyInterpolation.None;
             }
             RefreshCollisionIgnores();
+            m_AppliedPocket = false; // geç katılan: cepteki eşyayı gizli görsün
+            if (IsPocketed) ApplyPocketState();
         }
 
         public override void OnNetworkDespawn()
         {
             s_All.Remove(this);
             m_Holders.OnListChanged -= HandleListChanged;
+            m_PocketOwner.OnValueChanged -= HandlePocketChanged;
+            if (m_AppliedPocket) { m_AppliedPocket = false; SetPocketVisuals(false); }
             if (IsServer) ReleaseAllServer();
             m_Targets.Clear();
         }
@@ -235,7 +274,7 @@ namespace Fener.Items
         // ---------------------------------------------------------------- ipucu
         public bool CanBeGrabbedBy(ulong clientId)
         {
-            if (!IsSpawned || m_ExternalKinematic) return false;
+            if (!IsSpawned || m_ExternalKinematic || IsPocketed) return false;
             if (IsHeldBy(clientId)) return false;
             return HolderCount < MaxHolders;
         }
@@ -256,6 +295,8 @@ namespace Fener.Items
                 if (HolderCount > 0) return Loc.F("it.help", LocalizedName, extra);
                 return Loc.F(NoHelperAvailable ? "it.carryHeavySolo" : "it.carryHeavy", LocalizedName, extra);
             }
+            // [CEP] küçük eşya envantere girer (yer yoksa eskisi gibi elde taşınır)
+            if (viewer.Inventory != null && viewer.Inventory.CanPocket(this)) return Loc.F("it.pocket", LocalizedName, extra);
             return Loc.F("it.carry", LocalizedName, extra);
         }
 
@@ -317,7 +358,82 @@ namespace Fener.Items
             m_Body.isKinematic = on;
             if (!on) m_Body.WakeUp();
         }
-        public bool IsExternallyControlled => m_ExternalKinematic;
+        /// <summary>Dış kontrol (martı vb.) ya da [CEP] bir oyuncunun envanterinde: dünyadaki sistemler bu eşyayı yok sayar.</summary>
+        public bool IsExternallyControlled => m_ExternalKinematic || IsPocketed;
+
+        // ---------------------------------------------------------------- [CEP] envanter (sunucu)
+        /// <summary>SUNUCU: eşyayı oyuncunun envanterine al (gizle). PlayerInventory çağırır.</summary>
+        internal void PocketServer(ulong ownerClientId)
+        {
+            if (!IsServer || !IsSpawned) return;
+            ReleaseAllServer();
+            if (!m_Body.isKinematic) { m_Body.linearVelocity = Vector3.zero; m_Body.angularVelocity = Vector3.zero; }
+            LastHolderClientId = ownerClientId;
+            LastHandledTime = Time.time;
+            m_PocketOrphanTime = 0f; m_PocketFollowTimer = 0f;
+            var pc = PlayerController.Get(ownerClientId);
+            m_PocketLastOwnerPos = pc != null ? pc.transform.position : transform.position;
+            m_PocketOwner.Value = ownerClientId;
+            ApplyPocketState();
+        }
+
+        /// <summary>SUNUCU: envanterden dünyaya çıkar (çekme, bırakma, ölüm, ayrılma).</summary>
+        internal void UnpocketServer(Vector3 position, Quaternion rotation, Vector3 velocity)
+        {
+            if (!IsServer || !IsSpawned) return;
+            m_PocketOwner.Value = NoPocket;
+            ApplyPocketState();
+            TeleportServer(position, rotation);
+            if (!m_Body.isKinematic && velocity.sqrMagnitude > 0.0001f) { m_Body.linearVelocity = velocity; m_Body.WakeUp(); }
+        }
+
+        void HandlePocketChanged(ulong a, ulong b) => ApplyPocketState();
+
+        void ApplyPocketState()
+        {
+            bool p = IsPocketed;
+            if (p == m_AppliedPocket) return;
+            m_AppliedPocket = p;
+            SetPocketVisuals(p);
+            if (p) s_All.Remove(this); else if (IsSpawned && !s_All.Contains(this)) s_All.Add(this);
+            if (IsServer && m_Body != null)
+            {
+                m_Body.isKinematic = p || m_ExternalKinematic;
+                if (!m_Body.isKinematic) m_Body.WakeUp();
+            }
+        }
+
+        void SetPocketVisuals(bool pocketed)
+        {
+            // gizlerken o anki açık/kapalı durumlar kaydedilir, çıkarınca aynen geri yüklenir
+            if (m_Colliders != null) for (int i = 0; i < m_Colliders.Length; i++) { var c = m_Colliders[i]; if (c == null) continue; if (pocketed) { m_ColliderOn[i] = c.enabled; c.enabled = false; } else c.enabled = m_ColliderOn[i]; }
+            if (m_Renderers != null) for (int i = 0; i < m_Renderers.Length; i++) { var r = m_Renderers[i]; if (r == null) continue; if (pocketed) { m_RendererOn[i] = r.enabled; r.enabled = false; } else r.enabled = m_RendererOn[i]; }
+            if (m_Lights != null) for (int i = 0; i < m_Lights.Length; i++) { var l = m_Lights[i]; if (l == null) continue; if (pocketed) { m_LightOn[i] = l.enabled; l.enabled = false; } else l.enabled = m_LightOn[i]; }
+        }
+
+        /// <summary>SUNUCU: cepteki eşya sahibini kabaca izler (2 Hz; yakındaki "yığın sayımları" doğru kalsın). Sahip yoksa yere düşer.</summary>
+        void PocketServerTick()
+        {
+            var pc = PlayerController.Get(m_PocketOwner.Value);
+            if (pc == null || !pc.IsSpawned)
+            {
+                m_PocketOrphanTime += Time.deltaTime;
+                if (m_PocketOrphanTime > 1.5f) UnpocketServer(m_PocketLastOwnerPos + Vector3.up * 1f, transform.rotation, Vector3.up);
+                return;
+            }
+            m_PocketOrphanTime = 0f;
+            m_PocketLastOwnerPos = pc.transform.position;
+            m_PocketFollowTimer -= Time.deltaTime;
+            if (m_PocketFollowTimer > 0f) return;
+            m_PocketFollowTimer = 0.5f;
+            Vector3 p = pc.transform.position + Vector3.up * 1f;
+            if ((transform.position - p).sqrMagnitude > 1f) { transform.position = p; m_Body.position = p; }
+        }
+
+        void Update()
+        {
+            if (IsServer && IsSpawned && m_AppliedPocket) PocketServerTick();
+        }
 
         /// <summary>SUNUCU: ışınla (teleport) ve hızı sıfırla.</summary>
         public void TeleportServer(Vector3 position, Quaternion rotation)
@@ -373,6 +489,7 @@ namespace Fener.Items
             // [SOLO] sürüklemede eşya yerde, hedef havada: kayma kontrolü yatay mesafeyle ve biraz daha toleranslı
             bool noHelper = NoHelperAvailable;
             bool dragCheck = RequiresTwo && m_Holders.Count == 1 && !noHelper;
+            bool snagged = false;
             m_TmpIds.Clear();
             for (int i = 0; i < m_Holders.Count; i++)
             {
@@ -389,9 +506,13 @@ namespace Fener.Items
                 float brk = dragCheck ? b.carryBreakDistance * 1.3f : b.carryBreakDistance;
                 float ft = m_FarTime.TryGetValue(id, out var f) ? f : 0f;
                 // [QA FIX] Koşu/dönüş/merdivende düşmesin: uzun süre (1.4 sn) uzak kalırsa ya da çok uzağa (2× eşik) savrulursa kayar.
-                ft = far > brk ? ft + dt : Mathf.Max(0f, ft - dt * 2f);
+                // [CEP/DÜŞME FIX] "Değerli eşya çarpınca durduk yere düşüyor": ağır eşya (kütle → düşük tutma ivmesi) kapı pervazına/kayaya/ağaca
+                // takılınca oyuncu yürümeye devam ediyor, mesafe eşiği 1.4 sn'de (ya da koşarken 2× eşikte anında) aşılıp eşya elden kayıyordu.
+                // Artık takılan eşya önce tutma noktasına "kurtarılır" (aşağıda), yalnız gerçekten kopmuşsa (3 sn uzak / 3× eşik) düşer.
+                ft = far > brk * 0.5f ? ft + dt : Mathf.Max(0f, ft - dt * 2f);
                 m_FarTime[id] = ft;
-                if (ft > (dragCheck ? 2.2f : 1.4f) || far > brk * 2f) m_TmpIds.Add(id);
+                if (ft > 0.45f && far > brk * 0.5f) snagged = true;
+                if (ft > (dragCheck ? 3.5f : 3f) || far > brk * 3f) m_TmpIds.Add(id);
             }
             foreach (var id in m_TmpIds)
             {
@@ -407,6 +528,16 @@ namespace Fener.Items
             Vector3 err = target - com;
             float massFactor = Mathf.Clamp(b.carryMassReference / Mathf.Max(b.carryMassReference, m_Body.mass), 0.12f, 1f);
             bool lifted = !RequiresTwo || n >= 2 || noHelper; // [SOLO] yardımcı yoksa tek kişi kaldırır (ağır: yavaş)
+
+            // [CEP/DÜŞME FIX] takılma kurtarma: havada taşınan eşya bir engele takılı kaldıysa ve tutma noktası boşsa oraya ışınlanır
+            if (snagged && lifted && Time.time - m_LastUnsnag > 0.6f && TryUnsnagServer(target, targetVel))
+            {
+                m_LastUnsnag = Time.time;
+                m_TmpIds.Clear();
+                for (int i = 0; i < m_Holders.Count; i++) m_TmpIds.Add(m_Holders[i]);
+                foreach (var id in m_TmpIds) m_FarTime[id] = 0f;
+                return;
+            }
 
             if (lifted)
             {
@@ -433,6 +564,21 @@ namespace Fener.Items
             {
                 DragServer(err, targetVel, vel, dt, b);
             }
+        }
+
+        float m_LastUnsnag = -10f;
+        /// <summary>[CEP/DÜŞME FIX] SUNUCU: takılan eşyayı (tutma noktası boşsa) oraya ışınla. Işınlanma sonrası 3 sn çarpma hasarı yok.</summary>
+        bool TryUnsnagServer(Vector3 target, Vector3 vel)
+        {
+            float r = Mathf.Clamp(ApproxRadius * 0.6f, 0.1f, 0.8f);
+            int mask = (1 << Layers.Default) | (1 << Layers.Environment);
+            if (Physics.CheckSphere(target, r, mask, QueryTriggerInteraction.Ignore)) return false;
+            Vector3 p = target + (m_Body.position - m_Body.worldCenterOfMass);
+            m_Body.position = p; transform.position = p;
+            m_Body.linearVelocity = vel; m_Body.angularVelocity = Vector3.zero;
+            LastSettleResetTime = Time.time;
+            if (m_NetTransform != null && m_NetTransform.IsSpawned) m_NetTransform.Teleport(p, transform.rotation, transform.localScale);
+            return true;
         }
 
         // ---------------------------------------------------------------- [SOLO] tek kişi sürükleme (sunucu)
