@@ -30,7 +30,7 @@ namespace Fener.Gameplay
                     return Loc.T("zip.board");
                 case Role.Seat:
                     if (z.HasSlingRider) return z.SlingRiderId == viewer.OwnerClientId ? "" : Loc.F("sling.seatBusy", Nick(z.SlingRider));
-                    if (viewer.Carry != null && viewer.Carry.IsCarrying) return Loc.T("sling.handsFull");
+                    if (viewer.Carry != null && viewer.Carry.IsCarrying && !CatapultControl.HoldsDrawnPocketItem(viewer)) return Loc.T("sling.handsFull");
                     return Loc.T("sling.seat");
                 case Role.Pull:
                     if (z.HasSlingRider && z.SlingRiderId == viewer.OwnerClientId) return "";

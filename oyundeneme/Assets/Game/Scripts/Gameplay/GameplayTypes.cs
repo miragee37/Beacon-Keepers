@@ -88,12 +88,13 @@ namespace Fener.Gameplay
         {
             switch (u)
             {
-                case UpgradeType.BigTank: return 220;
-                case UpgradeType.LongBattery: return 150;
-                case UpgradeType.FlarePack: return 130;
-                case UpgradeType.SturdyBoots: return 190;
-                case UpgradeType.OiledGears: return 170;
-                case UpgradeType.KeeperBird: return 260;
+                // [EKONOMİ 0.15] 1120 → 1400 (CabinSystems.prefab Shop.offers ile aynı tutulmalı)
+                case UpgradeType.BigTank: return 280;
+                case UpgradeType.LongBattery: return 190;
+                case UpgradeType.FlarePack: return 160;
+                case UpgradeType.SturdyBoots: return 240;
+                case UpgradeType.OiledGears: return 210;
+                case UpgradeType.KeeperBird: return 320;
                 default: return 999;
             }
         }

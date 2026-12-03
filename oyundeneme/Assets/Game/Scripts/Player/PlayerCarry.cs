@@ -85,7 +85,37 @@ namespace Fener.Player
             }
         }
 
-        void Awake() { m_Controller = GetComponent<PlayerController>(); }
+        HeldItemView m_View;
+        /// <summary>[v0.15.1] Elde tutma görünümü (yerel görsel kopya).</summary>
+        public HeldItemView View => m_View;
+
+        void Awake()
+        {
+            m_Controller = GetComponent<PlayerController>();
+            m_View = GetComponent<HeldItemView>();
+            if (m_View == null) m_View = gameObject.AddComponent<HeldItemView>(); // [v0.15.1] prefab değişmeden
+        }
+
+        // ---------------------------------------------------------------- [v0.15.1] [E] Yerleştir
+        float m_PlaceRequestTime = -10f;
+        /// <summary>SAHİP: tutulan eşyayı yuvaya yerleştir (PlayerInteractor çağırır; sunucu doğrular).</summary>
+        public void RequestPlace(PlaceSpot spot)
+        {
+            if (!IsOwner || !IsSpawned || !spot.Valid || HeldItem == null) return;
+            if (Time.time - m_PlaceRequestTime < 0.3f) return;
+            m_PlaceRequestTime = Time.time;
+            m_Charging = false;
+            PlaceRpc((byte)spot.kind, new NetworkObjectReference(spot.target));
+        }
+
+        [Rpc(SendTo.Server)]
+        void PlaceRpc(byte kind, NetworkObjectReference target, RpcParams rp = default)
+        {
+            if (rp.Receive.SenderClientId != OwnerClientId) return;
+            var g = HeldItem;
+            if (g == null || !target.TryGet(out NetworkObject no) || no == null) return;
+            PlaceAssist.ExecuteServer(m_Controller, g, (PlaceKind)kind, no);
+        }
 
         public override void OnNetworkSpawn()
         {
@@ -172,6 +202,7 @@ namespace Fener.Player
                         float c = m_Charge;
                         m_Charging = false; m_Charge = 0f;
                         Vector3 dir = m_Controller.Look != null ? m_Controller.Look.LookDirection : transform.forward;
+                        if (m_View != null) m_View.PlayThrowLocal(); // [v0.15.1] ileri savurma (sunucu cevabı beklenmeden)
                         ThrowRpc(dir, c);
                     }
                 }

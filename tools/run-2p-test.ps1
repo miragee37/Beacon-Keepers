@@ -6,13 +6,14 @@
 #   -Scenario basic       old short scenario (carry + pour + climb)
 #   -Scenario disconnect  client leaves mid-night, host keeps playing
 #   -Scenario latejoin    host starts the night alone, client joins mid-night and must get a lantern
+#   -Scenario playground  Playground modu: tüm kurulumlar kurulu+hazır mı, tetikler, kapı, gece; host mancınık(elde dal)/vinç/ray arabası, client zipline (OK/FAIL satırları). Örn. -Scenario playground -TimeoutSec 300
 #   -Relay                host via Unity Relay (-autohostrelay); join code is read from a temp file and given to the client (-autojoincode)
 #   -KillClientAfterSec N kill the client process N s after it starts (hard disconnect; use with -Scenario disconnect)
 #   -Lang tr|en           force the game language for both instances (default: saved setting / system language)
-param([int]$TimeoutSec = 900, [int]$ClientDelaySec = 6, [string]$Scenario = "full", [switch]$Relay, [int]$KillClientAfterSec = 0, [string]$Lang = "", [switch]$Demo)
+param([int]$TimeoutSec = 900, [int]$ClientDelaySec = 6, [string]$Scenario = "full", [switch]$Relay, [int]$KillClientAfterSec = 0, [string]$Lang = "", [switch]$Demo, [int]$StartNight = 0, [string]$Exe = "")
 $ErrorActionPreference = "Stop"
 $root = Resolve-Path "$PSScriptRoot\.."
-$exe = Join-Path $root "Build\BeaconKeepers.exe"
+$exe = if ($Exe -ne "") { $Exe } else { Join-Path $root "Build\BeaconKeepers.exe" }
 if (-not (Test-Path $exe)) { Write-Output "ERROR: $exe yok. Önce BuildPlayerBatch."; exit 2 }
 $logs = Join-Path $root "tools\logs"; New-Item -ItemType Directory -Force $logs | Out-Null
 $screens = Join-Path $root "tools\screens"; New-Item -ItemType Directory -Force $screens | Out-Null
@@ -22,10 +23,12 @@ Remove-Item $hostLog, $clientLog -ErrorAction SilentlyContinue
 $common = @("-screen-fullscreen", "0", "-screen-width", "1280", "-screen-height", "720", "-autotest", "-nomic", "-mute", "-autotest-time", "$($TimeoutSec - 30)")
 if ($Demo) { $common += "-demo" } # [DEMO] normal build'de demo modunu açar
 if ($Lang -ne "") { $common += @("-lang", $Lang) }
+if ($StartNight -gt 1) { $common += @("-startnight", "$StartNight") } # [0.15.1] 5 gecelik QA: N. geceden başla
 switch ($Scenario) {
     "full"       { $common += @("-autotest-full", "-autotest-fastnight") }
     "disconnect" { $common += @("-autotest-scenario", "disconnect") }
     "latejoin"   { $common += @("-autotest-scenario", "latejoin"); if ($ClientDelaySec -lt 25) { $ClientDelaySec = 25 } }
+    "playground" { $common += @("-autotest-scenario", "playground", "-playground") } # [v0.15.1] normal exe + -playground ya da -Exe ..\BeaconKeepers_Playground_0.X\BeaconKeepers_Playground.exe (exe adı/klasörü farklıysa da çalışır)
     default      { }
 }
 $codeFile = Join-Path $env:TEMP "fener_joincode.txt"

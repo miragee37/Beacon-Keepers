@@ -466,9 +466,56 @@ namespace Fener.Items
             m_Body.AddTorque(UnityEngine.Random.insideUnitSphere * 2f, ForceMode.VelocityChange);
         }
 
+        // ---------------------------------------------------------------- [v0.15.1] [E] Yerleştir tween'i (sunucu)
+        Transform m_PlaceFollow; Vector3 m_PlaceFrom, m_PlaceTo; Quaternion m_PlaceRotFrom, m_PlaceRotTo; float m_PlaceT = -1f, m_PlaceDur;
+        /// <summary>Yerleştirme tween'inde mi (kinematik, tutulamaz)?</summary>
+        public bool IsBeingPlaced => m_PlaceT >= 0f;
+
+        /// <summary>SUNUCU: herkes bırakır, eşya kısa bir yay ile (kütle merkezi) comTarget'a kayar, sonra fiziğe döner (hızsız, hasar muafiyetli).
+        /// follow verilirse hedef onun yerelinde izlenir (hareketli araba).</summary>
+        public bool PlaceTweenServer(Vector3 comTarget, Quaternion rot, Transform follow, float duration)
+        {
+            if (!IsServer || !IsSpawned || IsPocketed || m_ExternalKinematic || m_PlaceT >= 0f) return false;
+            SetExternalControlServer(true); // herkes bırakır, kinematik
+            Vector3 root = comTarget - rot * m_Body.centerOfMass;
+            m_PlaceFollow = follow;
+            m_PlaceTo = follow != null ? follow.InverseTransformPoint(root) : root;
+            m_PlaceRotTo = follow != null ? Quaternion.Inverse(follow.rotation) * rot : rot;
+            m_PlaceFrom = m_Body.position; m_PlaceRotFrom = m_Body.rotation;
+            m_PlaceDur = Mathf.Max(0.05f, duration); m_PlaceT = 0f;
+            LastHandledTime = Time.time; LastSettleResetTime = Time.time; SettledSinceReset = false;
+            return true;
+        }
+
+        void PlaceTick(float dt)
+        {
+            m_PlaceT += dt;
+            float k = Mathf.Clamp01(m_PlaceT / m_PlaceDur);
+            float e = k * k * (3f - 2f * k);
+            Vector3 to = m_PlaceFollow != null ? m_PlaceFollow.TransformPoint(m_PlaceTo) : m_PlaceTo;
+            Quaternion rto = m_PlaceFollow != null ? m_PlaceFollow.rotation * m_PlaceRotTo : m_PlaceRotTo;
+            Vector3 p = Vector3.Lerp(m_PlaceFrom, to, e) + Vector3.up * (Mathf.Sin(k * Mathf.PI) * 0.25f);
+            Quaternion r = Quaternion.Slerp(m_PlaceRotFrom, rto, e);
+            m_Body.MovePosition(p); m_Body.MoveRotation(r);
+            if (k < 1f) return;
+            m_PlaceT = -1f;
+            m_Body.position = to; m_Body.rotation = rto; transform.SetPositionAndRotation(to, rto);
+            SetExternalControlServer(false);
+            var frb = m_PlaceFollow != null ? m_PlaceFollow.GetComponentInParent<Rigidbody>() : null;
+            if (!m_Body.isKinematic)
+            {
+                m_Body.linearVelocity = frb != null && !frb.isKinematic ? frb.linearVelocity : Vector3.zero;
+                m_Body.angularVelocity = Vector3.zero;
+            }
+            LastSettleResetTime = Time.time; SettledSinceReset = false; LastHandledTime = Time.time;
+            m_PlaceFollow = null;
+            Sfx.PlayNet(material == ItemMaterial.Metal ? Sfx.ImpactMetal : Sfx.ImpactWood, to);
+        }
+
         // ---------------------------------------------------------------- fizik (sunucu)
         protected virtual void FixedUpdate()
         {
+            if (IsServer && IsSpawned && m_PlaceT >= 0f) { PlaceTick(Time.fixedDeltaTime); return; }
             if (!IsServer || !IsSpawned || m_Body.isKinematic) return;
             float dt = Time.fixedDeltaTime;
 

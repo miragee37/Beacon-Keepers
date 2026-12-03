@@ -39,6 +39,8 @@ namespace Fener.Gameplay
 
         public bool IsComplete => installation != null && installation.IsComplete;
         public Mode CurMode => (Mode)(IsSpawned ? m_Mode.Value : 0);
+        /// <summary>[v0.15.1] Kızak gövdesi ([E] Yerleştir yuvası).</summary>
+        public Transform SledTransform => sled;
         public float Speed => IsSpawned ? m_V.Value : 0f;
         NetworkVariable<ulong> SeatVar(int i) => i == 0 ? m_Seat0 : i == 1 ? m_Seat1 : i == 2 ? m_Seat2 : m_Seat3;
         public Vector3 DismountPos => sledSpot != null ? sledSpot.position + sledSpot.right * 1.4f + Vector3.up * 0.3f : transform.position;

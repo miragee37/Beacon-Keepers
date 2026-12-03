@@ -49,6 +49,8 @@ namespace Fener.Gameplay
             get
             {
                 if (!hubLock || DebugBypassHubLock) return false;
+                if (PlaygroundDirector.Active) return false; // [v0.15.1 PLAYGROUND] gündüz de kulübe kapısı kilitlenmez
+                if (CabinTutorial.IsRunning) return false; // [QA 0.15.1] eğitim avluya çıkarıyor: eğitim sürerken kapı açık
                 var nm = NightManager.Instance;
                 return nm != null && nm.Phase != GamePhase.Night;
             }

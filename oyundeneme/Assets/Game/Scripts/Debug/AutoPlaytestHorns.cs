@@ -15,8 +15,11 @@ namespace Fener.DebugTools
             Step("11c3 host: otomatik düdük + martı düdüğü");
             var sm = StationManager.Instance; var fm = FogManager.Instance; var ah = AutoFogHorn.Instance; var gh = GullHorn.Instance;
             if (sm == null || fm == null || ah == null || gh == null) { Fail($"düdük kurulumları yok (sm {sm != null}, fog {fm != null}, oto {ah != null}, martı {gh != null})"); yield break; }
+            // [QA 0.15.1] hayalet bot [E] ile etkileşemez (ipucu '') → önce dirilt (UYARI ile)
+            yield return EnsureAliveForTest("düdük kurulumları öncesi", Me.transform.position + Vector3.up * 0.5f);
             if (Me.Carry.IsCarrying) { Me.Carry.RequestDrop(); yield return new WaitForSeconds(0.3f); }
             Vector3 back = Me.transform.position;
+            bool natFog = FogManager.IsFoggy; // sisli gece: test sonunda sis kapatılmaz
             sm.DebugCompleteServer(StationCatalog.AutoHorn);
             sm.DebugCompleteServer(StationCatalog.GullHorn);
             yield return new WaitForSeconds(0.5f);
@@ -24,7 +27,7 @@ namespace Fener.DebugTools
             else Fail("düdük kurulumları tamamlanmadı");
 
             // ---- otomatik düdük
-            fm.DebugForceFogServer(true);
+            if (!natFog) fm.DebugForceFogServer(true);
             ah.DebugSetTensionServer(1f);
             ah.DebugForcePassServer(true);
             int c0 = ah.BlastCountServer;
@@ -69,7 +72,7 @@ namespace Fener.DebugTools
             gh.DebugStealNextServer(null);
 
             // ---- temizlik: sis kapanır, düdük kurulumları sökülür (sonraki adımlar etkilenmesin)
-            fm.DebugForceFogServer(false);
+            if (!natFog) fm.DebugForceFogServer(false);
             var a = sm.Get(StationCatalog.AutoHorn); if (a != null) a.SetAllServer(false);
             var g = sm.Get(StationCatalog.GullHorn); if (g != null) g.SetAllServer(false);
             Me.TeleportServer(back);

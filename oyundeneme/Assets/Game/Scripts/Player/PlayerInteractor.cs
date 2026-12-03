@@ -25,6 +25,9 @@ namespace Fener.Player
         bool m_HoldActive;
         bool m_NeedRelease;
         float m_Hold;
+        PlaceSpot m_Place; // [v0.15.1]
+        /// <summary>[v0.15.1] Şu an gösterilen [E] Yerleştir yuvası (yoksa kind=None).</summary>
+        public PlaceSpot CurrentPlaceSpot => m_Place;
         static readonly List<IInteractable> s_Tmp = new List<IInteractable>();
         static readonly HashSet<string> s_Warned = new HashSet<string>();
 
@@ -87,6 +90,21 @@ namespace Fener.Player
                 useGrab = grab; prompt = grab.GetPrompt(m_Controller); actionable = true;
             }
 
+            // [v0.15.1] [E] Yerleştir: taşınan eşya bir yuvaya (araba kasası, kızak, mancınık sepeti, teslim sandığı) yakınken
+            // ve ona bakarken — başka bir yapılabilir etkileşim (dökme, kurulum…) yoksa ya da o etkileşim aynı yuvanınsa — öne geçer.
+            PlaceSpot place = default;
+            if (carrying && !ghost && m_Controller.Carry != null
+                && PlaceAssist.Find(m_Controller, m_Controller.Carry.HeldItem, out var spot)
+                && !(useInter != null && actionable && !PlaceAssist.IsSameTarget(useInter))
+                && !(useGrab != null && HeldItemView.IsHandHeld(m_Controller.Carry.HeldItem)))
+            {
+                place = spot; useInter = null; useGrab = null;
+                prompt = PlaceAssist.Prompt(spot, m_Controller.Carry.HeldItem); actionable = true;
+            }
+            if (place.kind != m_Place.kind || place.target != m_Place.target) CancelHold();
+            m_Place = place;
+            PlaceAssist.ShowMarker(m_Place.Valid, m_Place);
+
             if (useInter != m_Interactable || useGrab != m_Grabbable)
             {
                 CancelHold();
@@ -125,6 +143,12 @@ namespace Fener.Player
             {
                 if (!GameInput.InteractHeld) m_NeedRelease = false;
                 HoldProgress01 = 0f;
+                return;
+            }
+
+            if (m_Place.Valid)
+            {
+                if (GameInput.InteractPressed) { m_Controller.Carry.RequestPlace(m_Place); m_NeedRelease = true; OnInteracted?.Invoke(null); }
                 return;
             }
 
@@ -194,6 +218,7 @@ namespace Fener.Player
         void ClearTarget()
         {
             CancelHold();
+            m_Place = default; PlaceAssist.ShowMarker(false, default);
             m_Interactable = null; m_Grabbable = null; m_TargetObject = null; m_TargetIndex = -1;
             CurrentPrompt = ""; CurrentTarget = null; PromptActionable = false;
         }

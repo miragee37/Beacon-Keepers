@@ -49,8 +49,10 @@ namespace Fener.Gameplay
         [SerializeField] float resultsAutoContinueSeconds = 25f;
         [Tooltip("'Kovuldunuz!' ekranı kaç sn sonra koşuyu sıfırlasın")]
         [SerializeField] float gameOverAutoResetSeconds = 15f;
-        [Tooltip("Herkes bayılınca gece bitmeden önce bekleme (sn) — mesaj okunsun, son bir umut")]
-        [SerializeField] float allGhostsGraceSeconds = 3f;
+        [Tooltip("[v0.15.1] Yaşayan bekçi kalmayınca (solo ölüm / herkes baygın; kulübede her hayalet) kulübede otomatik dirilişe kadar bekleme (sn). Gece BAŞARISIZ sayılmaz.")]
+        [SerializeField] float faintReviveSeconds = 6f;
+        [Tooltip("[v0.15.1] Gece bayılma cezası: oyuncu başına gece kazancından kesinti (akçe; eksiye düşmez, Playground'da yok)")]
+        [SerializeField] int faintPenaltyPerPlayer = 25;
 
         [Header("Uyarılar")]
         [Tooltip("Yakıt bu oranın altına düşünce uyarı + gergin müzik")]
@@ -99,6 +101,12 @@ namespace Fener.Gameplay
         readonly NetworkVariable<bool> m_MidnightPassed = new NetworkVariable<bool>(false);
         readonly NetworkVariable<int> m_RunNightsSucceeded = new NetworkVariable<int>(0);
         NetworkList<ulong> m_Ready;
+        // [v0.15.1] Bayılma: yaşayan kalmadı → bu sunucu saatinde kulübede otomatik diriliş (0 = yok). Geç katılan da görür.
+        readonly NetworkVariable<double> m_FaintReviveAt = new NetworkVariable<double>(0);
+        /// <summary>[v0.15.1] Otomatik kulübe dirilişi bekleniyor mu (yaşayan bekçi yok).</summary>
+        public bool FaintPending => IsSpawned && m_FaintReviveAt.Value > 0;
+        /// <summary>[v0.15.1] Otomatik dirilişe kalan sn.</summary>
+        public float FaintSecondsLeft => FaintPending ? Mathf.Max(0f, (float)(m_FaintReviveAt.Value - NetworkManager.ServerTime.Time)) : 0f;
         // [POSTA] posta gemisi: geçiş saati (oyun saati, -1 yok) ve durumu
         readonly NetworkVariable<float> m_MailHour = new NetworkVariable<float>(-1f);
         readonly NetworkVariable<MailState> m_MailState = new NetworkVariable<MailState>(MailState.None);
@@ -207,7 +215,9 @@ namespace Fener.Gameplay
         public bool AllReady { get { foreach (var p in PlayerController.All) if (p != null && p.OwnerClientId != NetworkManager.ServerClientId && !IsReady(p.OwnerClientId)) return false; return true; } }
 
         // ---------------------------------------------------------------- sunucu iç durumu
-        float m_FuelServer, m_OutServer, m_AllGhostTimer;
+        float m_FuelServer, m_OutServer;
+        int m_Faints, m_FaintLost; // [v0.15.1] bu gece bayılma sayısı / kesilen akçe
+        bool m_FaintPenalize;
         bool m_PendingHubInit = true;
         bool m_LowFuelWarned;
         readonly Dictionary<ulong, PlayerNightStats> m_Stats = new Dictionary<ulong, PlayerNightStats>();
@@ -245,6 +255,16 @@ namespace Fener.Gameplay
                 // [M5] test: "-startnight N" → koşu N. geceden başlar (ör. 4 = Kör Gece). Demoda yok.
                 int sn = DebugStartNightArg;
                 if (sn > 1 && !Demo.IsDemo && m_NightIndex.Value == 0) { m_NightIndex.Value = sn - 1; Debug.Log($"[FENER] Test: koşu {sn}. geceden başlıyor (-startnight)"); }
+                // [v0.15.1 SEZON KAYDI] ana menü "Sezona devam et": çekirdek durum burada (kota/yakıt aşağıda buna göre hesaplanır),
+                // kurulumlar/ağaçlar/depo ilk sunucu karesinde (SeasonSaveWorld). -startnight kayıttan bağımsız (test argümanı → kayıt kapalı).
+                bool wantContinue = SeasonSave.ContinueRequested;
+                SeasonSave.ContinueRequested = false;
+                if (wantContinue && sn <= 0 && SeasonSaveAllowed && m_NightIndex.Value == 0)
+                {
+                    var save = SeasonSave.Load();
+                    if (save != null) ApplySeasonCoreServer(save);
+                    else Debug.LogWarning("[FENER] Sezona devam istendi ama geçerli kayıt yok → yeni sezon.");
+                }
                 m_MaxFuel.Value = MaxFuelFor(m_Upgrades.Value);
                 m_Fuel.Value = m_MaxFuel.Value;
                 m_FuelServer = m_MaxFuel.Value;
@@ -338,12 +358,14 @@ namespace Fener.Gameplay
 
         void ServerUpdate(float dt)
         {
+            if (m_PendingWorldRestore != null) TryRestoreWorldServer(dt); // [v0.15.1 SEZON KAYDI]
             if (m_PendingHubInit)
             {
                 m_PendingHubInit = false;
                 if (m_Phase.Value == GamePhase.Hub) SafeInvoke(OnHubStartedServer);
             }
             CleanupReadyList();
+            FaintTick();
 
             switch (m_Phase.Value)
             {
@@ -433,13 +455,7 @@ namespace Fener.Gameplay
 
             // Başarısızlık koşulları
             if (m_OutServer >= b.lighthouseOutFailSeconds) { EndNightServer(false, NightFailReason.LampOut); return; }
-            if (PlayerLife.AllGhosts && !DebugSuppressAllGhostFail)
-            {
-                if (m_AllGhostTimer <= 0f) BroadcastToast(Loc.Pack("toast.allGhosts"), ToastKind.Danger);
-                m_AllGhostTimer += dt;
-                if (m_AllGhostTimer >= allGhostsGraceSeconds) { EndNightServer(false, NightFailReason.AllGhosts); return; }
-            }
-            else m_AllGhostTimer = 0f;
+            // [v0.15.1] Herkes baygın artık geceyi bitirmez → FaintTick (kulübede otomatik diriliş + küçük kesinti).
 
             // Şafak
             if (elapsed >= m_NightDuration.Value)
@@ -448,6 +464,59 @@ namespace Fener.Gameplay
                 bool mailOk = m_MailState.Value != MailState.Crashed; // [POSTA] posta gemisi battıysa gece başarısız (+1 ihtar)
                 EndNightServer(quotaOk && mailOk, !mailOk ? NightFailReason.MailShip : (quotaOk ? NightFailReason.None : NightFailReason.QuotaMissed));
             }
+        }
+
+        /// <summary>[v0.15.1] SUNUCU: yaşayan bekçi kalmadıysa (gece: hepsi hayalet; kulübe: herhangi bir hayalet — çan yalnız gece çalar)
+        /// faintReviveSeconds sonra hayaletler kulübe doğum noktalarında dirilir. Gece ise bayılma sayılır ve gece kazancından
+        /// faintPenaltyPerPlayer × oyuncu kesilir (eksiye düşmez; Playground'da ceza yok). Co-op'ta biri yaşıyorsa gece eski yol (Ruh Çanı).
+        /// Sonuç/Kovuldunuz evresinde çalışmaz (ContinueFromResultsServer zaten diriltir).</summary>
+        void FaintTick()
+        {
+            var ph = m_Phase.Value;
+            bool need = !DebugSuppressAllGhostFail && PlayerController.All.Count > 0 &&
+                        (ph == GamePhase.Night ? PlayerLife.AllGhosts : ph == GamePhase.Hub && PlayerLife.GhostCount > 0);
+            if (!need) { if (m_FaintReviveAt.Value != 0) m_FaintReviveAt.Value = 0; return; }
+            double now = NetworkManager.ServerTime.Time;
+            if (m_FaintReviveAt.Value <= 0)
+            {
+                m_FaintReviveAt.Value = now + Mathf.Max(1f, faintReviveSeconds);
+                m_FaintPenalize = ph == GamePhase.Night && !Playground.IsActive;
+                if (ph == GamePhase.Night) BroadcastToast(Loc.Pack("toast.allGhosts"), ToastKind.Danger);
+                return;
+            }
+            if (now < m_FaintReviveAt.Value) return;
+            m_FaintReviveAt.Value = 0;
+            // [0.15.1 publisher] gece HERKES aynı anda baygınsa = başarısız gece + İHTAR (aynı gece tekrar; sonuç ekranı "Devam" diriltir).
+            // Playground'da ve kulübe evresinde ihtar yok → kulübede otomatik diriliş.
+            if (ph == GamePhase.Night && m_FaintPenalize) { EndNightServer(false, NightFailReason.AllGhosts); return; }
+            FaintReviveAllServer(ph == GamePhase.Night, false);
+        }
+
+        void FaintReviveAllServer(bool night, bool penalize)
+        {
+            var spawns = GetPlayerSpawns();
+            var ghosts = new List<PlayerController>();
+            foreach (var p in PlayerController.All) if (p != null && p.IsGhost && p.Life != null) ghosts.Add(p);
+            if (ghosts.Count == 0) return;
+            int i = 0;
+            foreach (var p in ghosts) { Vector3 pos = spawns[i++ % spawns.Count]; p.Life.ReviveServer(pos, SpawnFacing(pos)); }
+            int cut = 0;
+            if (night)
+            {
+                m_Faints++;
+                if (penalize)
+                {
+                    cut = Mathf.Min(Mathf.Max(0, faintPenaltyPerPlayer) * PlayerCount, m_NightEarnings.Value);
+                    if (cut > 0)
+                    {
+                        m_NightEarnings.Value -= cut;
+                        m_FaintLost += cut;
+                        if (m_QuotaReached.Value && m_NightEarnings.Value < m_Quota.Value) m_QuotaReached.Value = false;
+                    }
+                }
+            }
+            BroadcastToast(cut > 0 ? Loc.Pack("toast.faintCut", cut) : Loc.Pack("toast.faintWake"), night ? ToastKind.Warning : ToastKind.Info);
+            Debug.Log($"[FENER] Bayılma → kulübede otomatik diriliş ({ghosts.Count} bekçi, gece {night}, kesinti {cut}).");
         }
 
         /// <summary>Gece yarısı (00:00) gecenin hangi oranına denk gelir.</summary>
@@ -526,7 +595,7 @@ namespace Fener.Gameplay
             m_FuelServer = Mathf.Min(b.startFuel + (HasUpgrade(UpgradeType.BigTank) ? b.upgradeBigTankFuel : 0f), m_MaxFuel.Value);
             m_Fuel.Value = m_FuelServer;
             m_OutServer = 0f; m_OutTimer.Value = 0f;
-            m_AllGhostTimer = 0f;
+            m_FaintReviveAt.Value = 0; m_Faints = 0; m_FaintLost = 0; // [v0.15.1]
             m_LowFuelWarned = false;
             m_NightEarnings.Value = 0;
             m_QuotaReached.Value = false;
@@ -550,6 +619,9 @@ namespace Fener.Gameplay
                 if (p == null) continue;
                 if (p.IsGhost && p.Life != null) { var sp = spawns[i++ % spawns.Count]; p.Life.ReviveServer(sp, SpawnFacing(sp)); }
             }
+
+            // [v0.15.1 SEZON KAYDI] kulübe alışverişi/kurulumları da deftere: gece ortasında çıkılırsa bu gecenin kulübesinden devam
+            SaveSeasonServer(m_NightIndex.Value, "gece başı");
 
             m_LampOn.Value = m_FuelServer > 0f;
             m_Phase.Value = GamePhase.Night;
@@ -594,6 +666,7 @@ namespace Fener.Gameplay
                 itemsDelivered = m_ItemsDelivered,
                 itemsBroken = m_ItemsBroken,
                 revives = m_Revives,
+                faints = m_Faints, faintLost = m_FaintLost, // [v0.15.1]
                 repairs = m_Repairs,
                 fuelPoured = m_FuelPoured,
                 modifier = (byte)m_ActiveModifier.Value,
@@ -631,6 +704,13 @@ namespace Fener.Gameplay
 
             SafeInvoke(OnNightEndedServer, success && !fired);
             NightResultRpc(data);
+
+            // [v0.15.1 SEZON KAYDI] şafak checkpoint'i: başarılı → sıradaki gece, ihtarlı → aynı gece; kovuldunuz → kayıt silinir.
+            // 5. gece şafağı (sezon bitti) → kayıt sonsuz mod durumunda kalır (seasonComplete + gece 6).
+            m_SeasonNightsPlayed++; if (!success) m_SeasonNightsFailed++;
+            m_SeasonEarned += kept; m_SeasonShipsSaluted += m_ShipsSaved.Value; m_SeasonShipsCrashed += m_ShipsCrashed.Value;
+            if (fired) { if (SeasonSaveAllowed) SeasonSave.Delete("kovuldunuz"); }
+            else SaveSeasonServer(success ? m_NightIndex.Value + 1 : m_NightIndex.Value, success ? "şafak" : "şafak (ihtar)");
             Debug.Log($"[FENER] Gece {data.NightNumber} bitti: {(success ? "BAŞARILI" : "İHTAR (" + reason + ")")}, kazanç {earnings}, kasa {m_TeamMoney.Value}, ihtar {m_Strikes.Value}{(fired ? " → KOVULDUNUZ" : "")}");
         }
 
@@ -701,6 +781,8 @@ namespace Fener.Gameplay
             m_Upgrades.Value = 0;
             m_SeasonComplete.Value = false;
             m_RunNightsSucceeded.Value = 0;
+            m_SeasonNightsPlayed = m_SeasonNightsFailed = m_SeasonEarned = m_SeasonShipsSaluted = m_SeasonShipsCrashed = 0; // [v0.15.1 SEZON KAYDI]
+            m_PendingWorldRestore = null;
             m_ActiveModifier.Value = ModifierType.None;
             GameplayModifiers.Apply(ModifierType.None, 0);
             if (ModifierSystem.Instance != null) ModifierSystem.Instance.ClearServer();
@@ -957,6 +1039,71 @@ namespace Fener.Gameplay
         public void DebugSetElapsedServer(float elapsed) { if (!IsServer || m_Phase.Value != GamePhase.Night) return; m_NightStart.Value = NetworkManager.ServerTime.Time - elapsed; }
         public void DebugAddMoneyServer(int amount) { if (IsServer) m_TeamMoney.Value = Mathf.Max(0, m_TeamMoney.Value + amount); }
         public float ServerFuel => m_FuelServer;
+
+        // ---------------------------------------------------------------- [v0.15.1] SEZON KAYDI (SUNUCU)
+        // Kayıt yalnız host'ta: Core/SeasonSave (dosya), Gameplay/SeasonSaveWorld (kurulum/ağaç/depo/mancınık). Hepsi NetworkVariable →
+        // geç katılan arkadaş yüklenen durumu normal senkronla görür.
+        SeasonSaveData m_PendingWorldRestore;
+        float m_RestoreWait;
+        int m_SeasonNightsPlayed, m_SeasonNightsFailed, m_SeasonEarned, m_SeasonShipsSaluted, m_SeasonShipsCrashed;
+
+        /// <summary>Bu oturumda sezon kaydı okunur/yazılır mı (demo/playground/test/batch → hayır; GameplayTest ProfileUpdatesEnabled=false).</summary>
+        public static bool SeasonSaveAllowed => SeasonSave.Enabled && ProfileUpdatesEnabled && !Demo.IsDemo && !Playground.IsActive;
+
+        /// <summary>SUNUCU (OnNetworkSpawn): kaydın çekirdek alanları. Dünya durumu ilk sunucu karelerinde (TryRestoreWorldServer).</summary>
+        void ApplySeasonCoreServer(SeasonSaveData d)
+        {
+            m_NightIndex.Value = Mathf.Clamp(d.nightIndex, 0, 98);
+            m_TeamMoney.Value = Mathf.Max(0, d.teamMoney);
+            m_Strikes.Value = Mathf.Clamp(d.strikes, 0, Mathf.Max(0, GameBalance.Current.maxStrikes - 1));
+            m_Upgrades.Value = d.upgrades;
+            m_SeasonComplete.Value = d.seasonComplete || d.nightIndex >= GameBalance.Current.seasonNights;
+            m_RunNightsSucceeded.Value = Mathf.Max(0, d.runNightsSucceeded);
+            m_SeasonNightsPlayed = d.nightsPlayed; m_SeasonNightsFailed = d.nightsFailed; m_SeasonEarned = d.totalEarned;
+            m_SeasonShipsSaluted = d.totalShipsSaluted; m_SeasonShipsCrashed = d.totalShipsCrashed;
+            m_LastNightFailed = false;
+            m_PendingWorldRestore = d;
+            m_RestoreWait = 0f;
+            Debug.Log($"[FENER] Sezon kaydı yüklendi: {d.NightNumber}. gece kulübesi, kasa {d.teamMoney}, ihtar {d.strikes}, yükseltme 0x{d.upgrades:X}, sonsuz {m_SeasonComplete.Value} (kayıt {d.savedAt}).");
+        }
+
+        void TryRestoreWorldServer(float dt)
+        {
+            m_RestoreWait += dt;
+            bool ready = SeasonSaveWorld.WorldReady;
+            if (!ready && m_RestoreWait < 8f) return; // sahne nesneleri henüz doğmadıysa bekle (en çok 8 sn)
+            var d = m_PendingWorldRestore;
+            m_PendingWorldRestore = null;
+            try { SeasonSaveWorld.ApplyServer(d); }
+            catch (Exception e) { Debug.LogException(e); }
+            BroadcastToast(Loc.Pack(d.seasonComplete ? "season.toastLoadedEndless" : "season.toastLoaded", d.NightNumber), ToastKind.Info);
+        }
+
+        /// <summary>SUNUCU: şu anki sezon durumunu deftere yaz. nightIndexToSave = yüklenince başlanacak gece (0 tabanlı).</summary>
+        void SaveSeasonServer(int nightIndexToSave, string why)
+        {
+            if (!IsServer || !SeasonSaveAllowed) return;
+            try
+            {
+                var d = new SeasonSaveData
+                {
+                    nightIndex = nightIndexToSave,
+                    teamMoney = m_TeamMoney.Value,
+                    strikes = m_Strikes.Value,
+                    upgrades = m_Upgrades.Value,
+                    seasonComplete = m_SeasonComplete.Value,
+                    runNightsSucceeded = m_RunNightsSucceeded.Value,
+                    nightsPlayed = m_SeasonNightsPlayed,
+                    nightsFailed = m_SeasonNightsFailed,
+                    totalEarned = m_SeasonEarned,
+                    totalShipsSaluted = m_SeasonShipsSaluted,
+                    totalShipsCrashed = m_SeasonShipsCrashed,
+                };
+                SeasonSaveWorld.CaptureServer(d);
+                if (SeasonSave.Write(d)) Debug.Log($"[FENER] Sezon kaydı ({why}).");
+            }
+            catch (Exception e) { Debug.LogWarning("[FENER] Sezon kaydı hazırlanamadı: " + e.Message); }
+        }
 
         // ---------------------------------------------------------------- istemci tarafı
         void HandlePhaseChanged(GamePhase prev, GamePhase cur) => ApplyPhaseLocal(prev, cur, false);

@@ -37,9 +37,9 @@ namespace Fener.Gameplay
 
         [Header("Enkaz")]
         [Tooltip("Açılan enkaz noktası (1,2,3,4 oyuncu)")] [SerializeField] int[] sitesByPlayers = { 1, 1, 2, 2 };
-        [Tooltip("SOS başına toplam eşya (1,2,3,4 oyuncu)")] [SerializeField] int[] lootByPlayers = { 4, 5, 7, 8 };
-        [Tooltip("Eşya başı ikramiye (akçe)")] [SerializeField] int perItemBonus = 30;
-        [Tooltip("Hepsi teslim edilince ikramiye (akçe; oyuncu başı +%20)")] [SerializeField] int fullSetBonus = 120;
+        [Tooltip("SOS başına toplam eşya (1,2,3,4 oyuncu)")] [SerializeField] int[] lootByPlayers = { 3, 4, 6, 7 }; // [EKONOMİ 0.15]
+        [Tooltip("Eşya başı ikramiye (akçe)")] [SerializeField] int perItemBonus = 20;
+        [Tooltip("Hepsi teslim edilince ikramiye (akçe; oyuncu başı +%20)")] [SerializeField] int fullSetBonus = 80;
 
         readonly NetworkVariable<SosPhase> m_Phase = new NetworkVariable<SosPhase>(SosPhase.Idle);
         readonly NetworkVariable<Vector3> m_RadioPos = new NetworkVariable<Vector3>(Vector3.zero);

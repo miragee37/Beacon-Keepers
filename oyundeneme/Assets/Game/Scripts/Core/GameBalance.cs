@@ -34,21 +34,21 @@ namespace Fener.Core
         [Tooltip("Fener yakıt tüketimi /sn (1,2,3,4 oyuncu)")]
         public float[] fuelDrainPerSecond = { 0.20f, 0.26f, 0.32f, 0.38f };
         [Tooltip("Gece kotası çarpanı (1,2,3,4 oyuncu)")]
-        public float[] quotaMultiplier = { 0.6f, 1.0f, 1.35f, 1.7f };
+        public float[] quotaMultiplier = { 0.65f, 1.0f, 1.3f, 1.6f }; // [EKONOMİ 0.15]
         [Tooltip("1. gece Sis Hortlağı sayısı (1,2,3,4 oyuncu)")]
         public int[] wraithCountNight1 = { 1, 1, 2, 2 };
         [Tooltip("Gece başına doğan değerli eşya sayısı (1,2,3,4 oyuncu)")]
-        public int[] valuableCount = { 10, 14, 18, 22 };
+        public int[] valuableCount = { 8, 12, 15, 18 }; // [EKONOMİ 0.15]
         [Tooltip("Gece başına doğan yakıt bidonu sayısı (1,2,3,4 oyuncu)")]
-        public int[] fuelCanCount = { 8, 10, 12, 14 };
+        public int[] fuelCanCount = { 4, 5, 6, 7 }; // [0.15.1] bidon 3 kat doldu (36) → sayı yarıya (toplam yakıt ~1.5x, daha az yürüyüş)
         [Tooltip("Bekçi Kuşu bedava mı? (1,2,3,4 oyuncu) — solo'da bedava")]
         public bool[] keeperBirdFree = { true, false, false, false };
 
         // ---------------------------------------------------------------- gece / fener
         [Header("Gece ve Fener")]
         // [M1] gece 20 dk (10 dk iken 230 idi → ~2×). Kota ayrıca gece süresiyle ölçeklenir (Gece 3 = 25 dk → ×1.25).
-        [Tooltip("Temel gece kotası ($), 20 dk'lık gece için")] public float baseQuota = 460f;
-        [Tooltip("Her gece kotaya eklenen oran: quota = baseQuota * (1 + bu * nightIndex) * oyuncuÇarpanı * (süre / quotaDurationReference)")] public float quotaGrowthPerNight = 0.4f;
+        [Tooltip("Temel gece kotası ($), 20 dk'lık gece için")] public float baseQuota = 620f; // [EKONOMİ 0.15] 460 → 620
+        [Tooltip("Her gece kotaya eklenen oran: quota = baseQuota * (1 + bu * nightIndex) * oyuncuÇarpanı * (süre / quotaDurationReference)")] public float quotaGrowthPerNight = 0.5f; // [EKONOMİ 0.15] 0.4 → 0.5
         [Tooltip("Kota süre referansı (sn): bu süreden uzun gecelerde kota orantılı artar")] public float quotaDurationReference = 1200f;
         [Tooltip("Sonsuz mod / tanımsız gece süresi (gerçek saniye) 22:00 → 06:00")] public float nightDurationSeconds = 1200f;
         [Tooltip("[M1] Sezon gecelerinin süresi (gerçek sn): Gece 1, 2, 3. Sonrası (sonsuz mod) nightDurationSeconds")]
@@ -86,9 +86,9 @@ namespace Fener.Core
         [Header("Gemiler")]
         [Tooltip("Gece başına en az küçük (bonus) gemi")] public int shipsPerNightMin = 2;
         [Tooltip("Gece başına en fazla küçük (bonus) gemi")] public int shipsPerNightMax = 4;
-        [Tooltip("Gemi selam bonusu ($)")] public int shipSaluteBonus = 50;
-        [Tooltip("Kazada kıyıya vuran en az enkaz")] public int wreckItemsMin = 4;
-        [Tooltip("Kazada kıyıya vuran en fazla enkaz")] public int wreckItemsMax = 8;
+        [Tooltip("Gemi selam bonusu ($)")] public int shipSaluteBonus = 80; // [EKONOMİ 0.15] selam > kaza
+        [Tooltip("Kazada kıyıya vuran en az enkaz")] public int wreckItemsMin = 1; // [EKONOMİ 0.15] gemi batırma teşviki kalktı (4–8 → 1–2)
+        [Tooltip("Kazada kıyıya vuran en fazla enkaz")] public int wreckItemsMax = 2;
 
         [Header("Ekonomi")]
         [Tooltip("Değerli eşya en düşük değer ($)")] public int valuableMinValue = 15;

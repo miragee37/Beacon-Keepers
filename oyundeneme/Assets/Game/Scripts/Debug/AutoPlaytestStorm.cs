@@ -14,8 +14,11 @@ namespace Fener.DebugTools
             Step("11c4 host: fırtına — denizde soğuk artar, kamp ateşinde azalır, yağmur ateşi söndürür, yıldırım uyarılı düşer");
             var sm = StormManager.Instance; var nm = NightManager.Instance; var fire = Campfire.Instance;
             if (sm == null || nm == null) { Fail($"fırtına sistemi yok (StormManager {sm != null})"); yield break; }
+            // [QA 0.15.1] hayalet botun soğuğu hep 0 (PlayerCold: hayalette sayaç sıfır) → önce dirilt (UYARI ile)
+            yield return EnsureAliveForTest("fırtına adımı öncesi", Me.transform.position + Vector3.up * 0.5f);
             if (Me.Carry.IsCarrying) { Me.Carry.RequestDrop(); yield return new WaitForSeconds(0.3f); }
             Vector3 back = Me.transform.position;
+            bool natStorm = StormManager.IsStormy; // fırtınalı gece (Gece 3 / final perdesi): test sonunda fırtına kapatılmaz
 
             sm.DebugForceStormServer(true, 0.9f);
             yield return new WaitForSeconds(2.5f);
@@ -53,12 +56,16 @@ namespace Fener.DebugTools
             else Fail("kamp ateşi yok");
 
             // yıldırım (ağaç; yoksa fener)
+            // [QA 0.15.1] fırtına zirvesinde doğal yıldırımlar da sürer: düşen ilk yıldırımın ardından yenisi uyarılabilir,
+            // "uyarı bekliyor mu" yerine düşen yıldırım sayacı kontrol edilir
+            int s0 = sm.StrikeCountServer;
             sm.DebugStrikeServer(false);
             if (sm.StrikePending) Ok("YILDIRIM uyarısı verildi"); else Fail("yıldırım uyarısı yok");
-            yield return new WaitForSeconds(3.5f);
-            if (!sm.StrikePending) Ok("yıldırım düştü"); else Fail("yıldırım düşmedi");
+            yield return WaitFor(() => sm.StrikeCountServer > s0, 6f);
+            if (sm.StrikeCountServer > s0) Ok($"yıldırım düştü (sayaç {s0} → {sm.StrikeCountServer})"); else Fail("yıldırım düşmedi");
 
-            sm.DebugForceStormServer(false);
+            if (natStorm) { sm.DebugForceStormServer(true, -1f); Log("fırtınalı gece: fırtına açık bırakıldı (çizelgeye döndü)"); }
+            else sm.DebugForceStormServer(false);
             PlayerCold.DebugSetLocal(0f);
             if (fire != null) fire.DebugSetLevelServer(1f);
             Me.TeleportServer(back);

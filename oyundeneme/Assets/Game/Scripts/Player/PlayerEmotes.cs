@@ -34,6 +34,9 @@ namespace Fener.Player
         [Tooltip("Ağız açılma çarpanı")] [SerializeField] float mouthOpenScale = 3.5f;
         [Tooltip("Kafanın bakış eğimini takip oranı")] [Range(0f, 1f)] [SerializeField] float headPitchFollow = 0.6f;
 
+        /// <summary>[v0.15.1] Sağ el (HeldItemView eldeki eşyayı buna bağlar; 3. şahıs).</summary>
+        public Transform RightHand => rightHand;
+
         PlayerController m_Controller;
         Vector3 m_BodyPos, m_LHPos, m_RHPos, m_MouthScale, m_HeadPos;
         Quaternion m_BodyRot, m_HeadRot, m_LHRot, m_RHRot;
@@ -238,6 +241,13 @@ namespace Fener.Player
                 // [B05-5] eller dizlerin üstünde
                 lp += new Vector3(0.04f, -0.08f, 0.32f);
                 rp += new Vector3(-0.04f, -0.08f, 0.32f);
+            }
+            else if (carrying && HeldItemView.IsHandHeld(m_Controller.Carry.HeldItem))
+            {
+                // [v0.15.1] tek elde küçük eşya: sağ el önde-yanda tutar (eşya HeldItemView ile ele bağlı), sol el yürürken sallanır
+                rp += new Vector3(-0.04f, 0.24f, 0.3f) + new Vector3(0f, Mathf.Abs(c) * 0.015f * walk01, 0f);
+                lp += new Vector3(0f, 0f, s * 0.14f * walk01);
+                if (m_Controller.Carry.IsCharging) rp += new Vector3(0.04f, 0.12f, -0.22f) * m_Controller.Carry.ThrowCharge01;
             }
             else if (carrying)
             {

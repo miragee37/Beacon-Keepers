@@ -294,6 +294,17 @@ namespace Fener.Player
             return false;
         }
 
+        /// <summary>[v0.15.1] SUNUCU: elde cepten çekilmiş küçük eşya varsa yuvasına geri koy (mancınık sepeti / sapan "eller boş" binişi).
+        /// Seçim değişmez → kendiliğinden yeniden ele gelmez; oyuncu yuva tuşuyla tekrar çeker.</summary>
+        public bool StowDrawnServer()
+        {
+            if (!IsServer || m_Drawn.Value == 0) return false;
+            var g = DrawnItem;
+            if (g == null || m_Controller.Carry == null || m_Controller.Carry.HeldItem != g) return false;
+            RepocketDrawnServer();
+            return m_Controller.Carry.HeldItem == null;
+        }
+
         /// <summary>SUNUCU: eldeki (cepten çekilmiş) eşyayı yuvasına geri koy.</summary>
         void RepocketDrawnServer()
         {

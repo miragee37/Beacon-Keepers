@@ -201,6 +201,7 @@ namespace Fener.EditorTools.UIBuild
             mm.settings = BuildSettings(root, true);
             mm.telegram = BuildTelegram(root);
             BuildMenuNote(root, mm);
+            mm.confirm = BuildConfirm(root); // [v0.15.1] "Yeni sezon" onayı
             BuildCurtain(root);
             return root.gameObject;
         }
@@ -275,7 +276,7 @@ namespace Fener.EditorTools.UIBuild
         static void BuildHostPanel(RectTransform root, MainMenuController mm)
         {
             // [POLISH] "IP ile" arayüzden kaldırıldı (kod yolu StartHostIP / -autohost test için duruyor): Davet Kodu + Tek Başına.
-            var sheet = FormSheet(root, "HostForm", 740f, 500f, 1.4f, out var panel);
+            var sheet = FormSheet(root, "HostForm", 740f, 610f, 1.4f, out var panel); // [v0.15.1] +110: sezon kaydı satırları
             mm.hostPanel = panel;
             Header(sheet, UIStrings.HostTitle, -30f);
             var no = Txt(sheet, "FormNo", UIStrings.HostFormNo, FontRole.Typewriter, 13, Faded, TextAnchor.MiddleRight);
@@ -301,6 +302,29 @@ namespace Fener.EditorTools.UIBuild
                 if (i < 1) Divider(sheet, 46f, y - 110f, 648f, 0.28f);
             }
             mm.hostRelay = buttons[0]; mm.hostIP = null; mm.hostSolo = buttons[1];
+
+            // [v0.15.1 SEZON KAYDI] "Defterde kaldığınız yer: 4. gece" + [x] Sezona devam et — 4. gece + Yeni sezon (onaylı). Metinleri kod doldurur.
+            var block = R(sheet, "SeasonBlock"); block.Stretch();
+            mm.seasonBlock = block;
+            Divider(block, 46f, -424f, 648f, 0.28f);
+            var where = Txt(block, "Where", Loc.T("season.fresh"), FontRole.Hand, 24, Ink, TextAnchor.MiddleLeft);
+            where.rectTransform.TL(50f, -436f, 640f, 38f).Rot(-0.8f); where.Jitter(0.6f, 0.4f, 0.15f, 41);
+            mm.seasonWhere = where;
+            var tg = Toggle(block, "Continue", 50f, -484f);
+            ((RectTransform)tg.transform).sizeDelta = new Vector2(440f, 52f);
+            var lbl = tg.stateText; tg.stateText = null; tg.label = lbl;
+            lbl.fontSize = 24; lbl.color = Ink; lbl.fontStyle = FontStyle.Bold;
+            lbl.rectTransform.At(new Vector2(0, 0.5f), new Vector2(0, 0.5f), 62f, 0f, 380f, 44f);
+            lbl.text = Loc.F("season.continue", 4);
+            lbl.GetComponent<UIFont>().noTranslate = true;
+            mm.seasonContinue = tg; mm.seasonContinueLabel = lbl;
+            var det = Txt(block, "Detail", "", FontRole.Typewriter, 15, Faded, TextAnchor.MiddleLeft);
+            det.rectTransform.TL(112f, -540f, 440f, 24f);
+            det.GetComponent<UIFont>().noTranslate = true;
+            mm.seasonDetail = det;
+            var nb = TextLink(block, "NewSeason", Loc.T("season.newSeason"), 21, Red, out var nbl, FontRole.Body, 200f, 38f);
+            ((RectTransform)nb.transform).TL(500f, -490f, 200f, 38f);
+            mm.seasonNewButton = nb; mm.seasonNewLabel = nbl;
         }
 
         static void BuildJoinPanel(RectTransform root, MainMenuController mm)

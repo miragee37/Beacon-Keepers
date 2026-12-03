@@ -350,6 +350,7 @@ namespace Fener.UI
             {
                 if (lp.Interactor != null) { main = lp.Interactor.CurrentPrompt; hold = lp.Interactor.HoldProgress01; act = lp.Interactor.PromptActionable; }
                 if (lp.Carry != null) { carrying = lp.Carry.IsCarrying; charge = lp.Carry.ThrowCharge01; if (carrying) second = lp.Carry.CarryHint; }
+                { var rh = Fener.Gameplay.RailCart.LocalHint; if (!string.IsNullOrEmpty(rh)) second = rh; } // [v0.15.1] ray arabası sapı
                 if (!carrying && !isGhost && lp.Inventory != null)
                 {
                     int sel = lp.Inventory.SelectedSlot;
@@ -427,6 +428,7 @@ namespace Fener.UI
             if (night && !nm.LampOn) warning.Show(UIStrings.F(UIStrings.LampOutBanner, Mathf.CeilToInt(Mathf.Max(0f, nm.OutFailSeconds - nm.OutTimer))), 0.35f);
             var wave = RogueWave.Instance;
             if (night && wave != null && wave.IsSpawned && wave.IsIncoming) warning.Show(UIStrings.F(UIStrings.WaveIncoming, Mathf.CeilToInt(wave.SecondsUntilImpact)), 0.35f);
+            if (isGhost && hasNm && nm.FaintPending) warning.Show(Loc.F(nm.Phase == GamePhase.Night && !Playground.IsActive ? "faint.bannerNight" : "faint.banner", Mathf.CeilToInt(nm.FaintSecondsLeft)), 0.35f); // [v0.15.1] solo ölüm → kulübede otomatik diriliş
             // kulübe
             hub.Active = hubPhase;
             if (hubPhase)

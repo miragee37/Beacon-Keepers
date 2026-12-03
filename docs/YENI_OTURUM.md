@@ -23,11 +23,23 @@ Yeni sohbette ilk iş bunu oku, sonra `docs/HANDOFF.md` (en üst bölüm) ve ger
 - Kodlandı ama build edilmedi: martılar elden eşya kapmıyor (`Seagull.StealFromPlayers=false`).
 - **YARIM (kota kesti):** `EventDirector` (Olay Yönetmeni) ve ağaç kesme + şömine agent'ları. Kod derleniyor ama iş yarım olabilir → önce `docs/progress/README.md` notlarına ve ilgili dosyalara bak, yarım taşınmış sistem bırakma.
 
+### ⏸ v0.15.1 YARIM (2026-12-04 gece, publisher PC kapattı) — "devam" deyince BURADAN
+Kodda bitti, derleniyor: kulübe kapısı eğitimde açık · Playground'da canavar yok + kurulumlar kullanılabilir (cep eşyası binerken çantaya, F4 ışınlama noktaları) · elde tutma hissi (`HeldItemView`) + [E] Yerleştir (`PlaceAssist`) · ray vagonu tek E + bağlan + W/S · ekonomi (`docs/progress/economy_0.15.md` §7) · benzin bidonu 36 · gece HERKES baygın = İHTAR (kulübede değilse) · SEZON KAYDI (`Core/SeasonSave.cs`: şafakta + gece başında kaydeder; para/ihtar/yükseltmeler/kurulumlar/ağaçlar; menüde "Sezona devam et") · Bekçi Talimatı kapalı.
+Son QA turu (BuildEverything OK): gece 1 ve 2 → 0 FAIL host+client (`tools\qa_0151b\n1,n2`). Gece 3'te publisher durdurdu.
+SIRA: (1) **YENİ İŞ (publisher onayladı):** gecenin ortasında çıkıp "devam et" = o gece için İHTAR. Öneri: gece başı kaydına `nightInProgress=true` yaz, şafak kaydı false yapar; yüklerken true ise strikes+1 (3'e ulaşırsa "Kovuldunuz" → yeni sezon). Menüde "Devam et" satırında uyar: "Yarım bırakılan vardiya: +1 İHTAR". Yükseltme/para/kurulumlar KORUNUR (publisher: "ilk 3te yapılan yükselmeler kalsın"). → (2) BuildEverythingBatch → (3) gece 3,4,5 QA (`-StartNight N`, çıktı `tools\qa_0151b\nN`) + kaydı elle dene (çık → devam et) → (4) BuildPlaygroundBatch (GameBuilder `PlaygroundExePath` hâlâ `_0.15` → 0.15.1'e çevir) + `-Scenario playground` testi → (5) BuildDemoBatch → (6) Beta/DEMO/Playground 0.15.1 klasörleri + commit.
+Açık (karar bekliyor): küçük gemi batırmak ihtar mı? · gece içi durumlar (jeneratör benzini, yağ, vinç ipi) kayda girmiyor — gece baştan başladığı için sorun sayılmadı.
+
+### ✅ v0.15 ÇIKTI (2026-12-03 18:10) — 2P test 0 FAIL (host+client)
+`BeaconKeepers_Beta_0.15\BeaconKeepers.exe` · `BeaconKeepers_DEMO_0.15\BeaconKeepers_Demo.exe` · `BeaconKeepers_Playground_0.15\BeaconKeepers_Playground.exe`. İçerik: Olay Yönetmeni, ağaç+şömine, M4 kurulumlar (jeneratör/fişek, ray/kızak, arızalar), M4 UI + demo vitrini, kulübe eğitimi, Playground (F4 menüsü), M5 Kör Gece, M6 Büyük Final (sezon 5 gece), mancınık iddiası, M4–M6 sesleri, çanta envanteri (5 yuva), değerli eşya düşme düzeltmesi, omuz atma dash'i kaldırıldı, Bekçi Talimatı fişi kapalı (`FirstNightGuide.Enabled=false`). Git: yerel repo (GitHub'a publisher kendisi yükleyecek). SIRADAKİ: publisher geri bildirimi → madde 10 (denge, başarımlar, Zor Sezon, cila, fragman, diller, Steam).
+
 ### 2026-12-03 oturumu (PC kapatıldı, "devam" bekleniyor)
 - ✅ Olay Yönetmeni (`Gameplay/EventDirector.cs`, tüm olay sistemleri bağlı) + ✅ ağaç kesme + şömine (`TreeFelling`, `Hearth`, `WoodBuild`) + ✅ şimşek ağaç devirir. Derleme temiz, BuildAllBatch OK, oyunda DENENMEDİ. Notlar README en üstte.
 - ⚠️ M4 kurulumlar agent'ı (jeneratör/lamba ↔ fişek rampası, ray ↔ kızak, kurulum arızaları) PC kapanırken ÇALIŞIYORDU → yarım olabilir. İlk iş: README'de "### M4 kod: jeneratör/fişek, ray/kızak, kurulum arızaları" notu var mı bak; yoksa ilgili dosyaları (StationManager, BreakdownDirector, yeni Generator/FlareRamp/Rail/Sled dosyaları) incele, derle, yarım kalanı bitir.
 - Sonra: M4 UI + DEMO VİTRİNİ tek agent (madde 3+4). Tutorial biçimi: publisher KULÜBE İÇİ seçti (2026-12-03) — 3–4 dk, atlanabilir, solo+co-op; agent başlatıldı.
 - Steam Direct 2026-12-03 itibarıyla ÖDENMEDİ.
+
+### BEKLEYEN PUBLISHER İSTEĞİ (2026-12-03) — publisher "şimdi yap" diyene kadar BAŞLAMA
+- **3 kişilik ve 4 kişilik, toplam 5 gecelik QA** (her gece + ekonomi o oyuncu sayılarında nasıl). Gerekirse run-2p-test'i 3–4 örneğe genişlet. Referans: `docs/progress/economy_0.15.md`.
 
 ## 4. YAPILACAKLAR (sırayla)
 1. **Olay Yönetmeni'ni bitir** (GDD v3 madde 8: aynı anda 1 büyük + 1 küçük talep, 45–90 sn sakin pencere, final öncesi 2 dk arıza yok, kuyruk) + **ağaç kesme + şömine**'yi bitir.
@@ -42,6 +54,6 @@ Yeni sohbette ilk iş bunu oku, sonra `docs/HANDOFF.md` (en üst bölüm) ve ger
 10. Yayın öncesi: denge, başarımlar ("Mancınıkla uç" vb.) + kozmetikler, Zor Sezon, C kalanı (keşif evleri, salıncak, yemişler), cila, fragman modu + fragman, diller (DE/ES/IT/PT), Steam sayfası, `Demo.StoreUrl`.
 
 ## 5. Takvim / publisher'dan beklenen
-- Next Fest kaydı son gün **10 Ocak 2027** (fest 22 Şub–1 Mar). Demo önce yayınlanabilir; tam sürüm fest sonrası, fiyat ~3 $.
+- **Next Fest İPTAL (publisher 2026-12-03)** — Next Fest acelesi yok, sabit tarih yok. Demo/tam sürüm zamanı publisher'la belirlenecek; fiyat ~3 $.
 - Publisher **Steam Direct (100 $)** ödemesini yapmalı (30 gün bekleme). 2026-12-03 itibarıyla HENÜZ ÖDENMEDİ (hatırlatıldı) → yapıldıysa tarihi sor.
 - Haftalık kota ~5 adet 5 saatlik hak; tahmin: bir hakta M4 kalanı + demo, sonra M5, M6.

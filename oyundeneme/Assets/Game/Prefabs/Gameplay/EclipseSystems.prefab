@@ -112,9 +112,9 @@ MonoBehaviour:
   huntSeconds: 300
   queueWait: 240
   sitesByPlayers: 01000000010000000200000002000000
-  lootByPlayers: 04000000050000000700000008000000
-  perItemBonus: 30
-  fullSetBonus: 120
+  lootByPlayers: 03000000040000000600000007000000
+  perItemBonus: 20
+  fullSetBonus: 80
 --- !u!1 &7828801173897460625
 GameObject:
   m_ObjectHideFlags: 0

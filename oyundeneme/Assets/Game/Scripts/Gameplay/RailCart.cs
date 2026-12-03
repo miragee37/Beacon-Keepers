@@ -15,7 +15,7 @@ using UnityEngine;
 
 namespace Fener.Gameplay
 {
-    public class RailCart : NetworkBehaviour, IStationControlHost
+    public class RailCart : NetworkBehaviour, IStationControlHost, IRideHost
     {
         public static RailCart Instance { get; private set; }
         public enum Mode : byte { Hidden = 0, OnRail = 1, Flying = 2 }
@@ -44,18 +44,116 @@ namespace Fener.Gameplay
         public Mode CurMode => (Mode)(IsSpawned ? m_Mode.Value : 0);
         public float T => IsSpawned ? m_T.Value : 0f;
         public float Speed => IsSpawned ? m_V.Value : 0f;
+        /// <summary>[v0.15.1] Araba kökü (kasa = Item_HandCart görseli; [E] Yerleştir yuvası).</summary>
+        public Transform CartTransform => cart;
 
         void Awake() { Instance = this; if (cart != null) m_Rb = cart.GetComponent<Rigidbody>(); }
-        public override void OnDestroy() { if (Instance == this) Instance = null; base.OnDestroy(); }
+        public override void OnDestroy() { if (Instance == this) Instance = null; SeatRider.Unregister(this); base.OnDestroy(); }
 
         public override void OnNetworkSpawn()
         {
             Instance = this;
             m_Len = Mathf.Max(10f, StationAnchors.RailLength);
             m_ShownT = m_T.Value;
+            SeatRider.Register(this);
             if (IsServer) NightManager.OnRunResetServer += ResetServer;
         }
-        void ResetServer() { if (!IsServer) return; m_ServerT = 0f; m_ServerV = 0f; m_T.Value = 0f; m_V.Value = 0f; m_PushOut.Clear(); m_PushBack.Clear(); m_Out.Value = 0; m_Back.Value = 0; }
+        void ResetServer() { if (!IsServer) return; m_ServerT = 0f; m_ServerV = 0f; m_T.Value = 0f; m_V.Value = 0f; UnlatchAllServer(); }
+
+        // ---------------------------------------------------------------- [v0.15.1] sapa bağlanma + W/S sürme
+        // [E] ile sapa kilitlenen oyuncu sapın arkasına sabitlenir (SeatRider; bakış serbest). W = kilitlendiği sapın yönüne it
+        // (arka sap: fenere, ön sap: ambara), S = ters. Girdi sahipten sunucuya (değişince + 0.5 sn'de bir); sunucu m_PushOut/m_PushBack'e
+        // çevirir (iki kişi aynı yöne = duo hız). Tuş bırakılınca itme durur, araba mevcut eğim/sürtünme fiziğinde kalır.
+        // Boşluk / [E] bırakır; raydan uçma, sıfırlama, hayalet/yere serilme bağı çözer. Bağlıyken 2.8 m sap mesafesi kuralı yok.
+        readonly Dictionary<ulong, int> m_Latch = new Dictionary<ulong, int>();
+        readonly Dictionary<ulong, int> m_Drive = new Dictionary<ulong, int>();
+        int m_DriveSent; float m_DriveResend;
+        Vector3 m_LastFeet;
+        /// <summary>Yerel oyuncu bir sapa bağlıyken HUD ikincil ipucu ("" = yok).</summary>
+        public static string LocalHint => Instance != null && Instance.IsSpawned && Instance.m_LatchedLocal >= 0 ? Loc.T("rail.drive") : "";
+
+        void UnlatchAllServer()
+        {
+            m_Latch.Clear(); m_Drive.Clear();
+            m_PushOut.Clear(); m_PushBack.Clear(); m_Out.Value = 0; m_Back.Value = 0;
+            if (IsSpawned) LatchClientRpc(ulong.MaxValue, -1);
+        }
+
+        void LatchServer(ulong id, int role)
+        {
+            if (role < 0) { m_Latch.Remove(id); m_Drive.Remove(id); }
+            else { m_Latch[id] = role; m_Drive[id] = 0; }
+            RecomputePushServer();
+            LatchClientRpc(id, role);
+        }
+
+        void RecomputePushServer()
+        {
+            m_PushOut.Clear(); m_PushBack.Clear();
+            int nOut = 0, nBack = 0;
+            foreach (var kv in m_Latch)
+            {
+                if (kv.Value == RolePushOut) nOut++; else nBack++;
+                int d = m_Drive.TryGetValue(kv.Key, out var dd) ? dd : 0;
+                if (d == 0) continue;
+                int dir = kv.Value == RolePushOut ? d : -d; // +1 = fenere (t artar)
+                (dir > 0 ? m_PushOut : m_PushBack).Add(kv.Key);
+            }
+            m_Out.Value = (byte)nOut; m_Back.Value = (byte)nBack;
+        }
+
+        [Rpc(SendTo.Server)]
+        void DriveRpc(sbyte d, RpcParams rp = default)
+        {
+            ulong id = rp.Receive.SenderClientId;
+            if (!m_Latch.ContainsKey(id)) return;
+            int v = Mathf.Clamp(d, -1, 1);
+            if (m_Drive.TryGetValue(id, out var old) && old == v) return;
+            m_Drive[id] = v;
+            RecomputePushServer();
+        }
+
+        // IRideHost (yalnız yerel oyuncu için anlamlı: SeatRider sahipte çalışır)
+        public bool TryGetSeat(ulong clientId, out Vector3 feet, out Quaternion rot)
+        {
+            feet = default; rot = default;
+            if (!IsSpawned || cart == null || m_LatchedLocal < 0 || CurMode != Mode.OnRail) return false;
+            if (NetworkManager == null || NetworkManager.LocalClientId != clientId) return false;
+            bool outRole = m_LatchedLocal == RolePushOut;
+            int count = outRole ? m_Out.Value : m_Back.Value;
+            float x = count >= 2 ? ((clientId & 1) == 0 ? -0.3f : 0.3f) : 0f;
+            feet = cart.TransformPoint(new Vector3(x, 0.02f, outRole ? -2.05f : 1.5f));
+            rot = cart.rotation * (outRole ? Quaternion.identity : Quaternion.Euler(0f, 180f, 0f));
+            m_LastFeet = feet;
+            return true;
+        }
+        public void RequestLeave() { if (IsSpawned) LeaveRpc(); }
+        public Vector3 DismountPos => m_LastFeet != Vector3.zero ? m_LastFeet + Vector3.up * 0.1f : (cart != null ? cart.position + Vector3.up * 0.3f : transform.position);
+
+        [Rpc(SendTo.Server)]
+        void LeaveRpc(RpcParams rp = default)
+        {
+            ulong id = rp.Receive.SenderClientId;
+            if (m_Latch.ContainsKey(id)) LatchServer(id, -1);
+        }
+
+        void OwnerDriveUpdate()
+        {
+            var me = PlayerController.Local;
+            if (me == null || !me.IsSpawned || m_LatchedLocal < 0 || CurMode != Mode.OnRail) { m_DriveSent = 0; return; }
+            SeatRider.Ensure(me);
+            bool blocked = InputBlocker.IsBlocked;
+            float y = blocked ? 0f : GameInput.Move.y;
+            int d = y > 0.3f ? 1 : y < -0.3f ? -1 : 0;
+            m_DriveResend -= Time.deltaTime;
+            if (d != m_DriveSent || (d != 0 && m_DriveResend <= 0f)) { m_DriveSent = d; m_DriveResend = 0.5f; DriveRpc((sbyte)d); }
+            // [E] bırak (sapa bakıyorsa sapın kendi [E]'si zaten bırakır)
+            if (!blocked && GameInput.InteractPressed)
+            {
+                var c = me.Interactor != null ? me.Interactor.CurrentInteractable as Component : null;
+                if (c == null || c.GetComponentInParent<RailCart>() != this) RequestLeave();
+            }
+        }
 
         static Pose PoseAt(float t)
         {
@@ -74,16 +172,17 @@ namespace Fener.Gameplay
         // ---------------------------------------------------------------- sunucu
         public void HoldServer(int role, ulong id, bool on)
         {
+            // [v0.15.1] eski API (test): on = sapa bağla + o sapın yönüne it; off = bırak
             if (!IsServer) return;
-            m_PushOut.Remove(id); m_PushBack.Remove(id);
-            if (on && Ready && CurMode == Mode.OnRail) (role == RolePushOut ? m_PushOut : m_PushBack).Add(id);
-            m_Out.Value = (byte)m_PushOut.Count; m_Back.Value = (byte)m_PushBack.Count;
+            if (on && Ready && CurMode == Mode.OnRail) { LatchServer(id, role); m_Drive[id] = 1; RecomputePushServer(); }
+            else if (m_Latch.ContainsKey(id)) LatchServer(id, -1);
         }
 
         bool BadPusher(ulong id, int role)
         {
+            // [v0.15.1] bağlı oyuncu sapın arkasına sabit: mesafe kuralı yok
             var p = PlayerController.Get(id);
-            return p == null || p.IsGhost || (p.Ragdoll != null && p.Ragdoll.IsDown) || FenerUtil.Flat(p.transform.position - HandlePos(role)).magnitude > 2.8f;
+            return p == null || !p.IsSpawned || p.IsGhost || (p.Ragdoll != null && p.Ragdoll.IsDown);
         }
 
         void ServerTick(float dt)
@@ -99,9 +198,8 @@ namespace Fener.Gameplay
             }
             // itenleri ayıkla
             m_Tmp.Clear();
-            foreach (var id in m_PushOut) if (BadPusher(id, RolePushOut)) m_Tmp.Add(id);
-            foreach (var id in m_PushBack) if (BadPusher(id, RolePushBack)) m_Tmp.Add(id);
-            if (m_Tmp.Count > 0) { foreach (var id in m_Tmp) { m_PushOut.Remove(id); m_PushBack.Remove(id); } m_Out.Value = (byte)m_PushOut.Count; m_Back.Value = (byte)m_PushBack.Count; }
+            foreach (var kv in m_Latch) if (BadPusher(kv.Key, kv.Value)) m_Tmp.Add(kv.Key);
+            foreach (var id in m_Tmp) LatchServer(id, -1);
 
             float t = m_ServerT, v = m_ServerV;
             Vector3 tan = StationAnchors.RailTangent(Mathf.Clamp(t, 0.003f, 0.997f));
@@ -183,7 +281,7 @@ namespace Fener.Gameplay
             var pose = PoseAt(1f);
             Vector3 vel = pose.rotation * Vector3.forward * m_ServerV + Vector3.up * 3.5f;
             m_Mode.Value = (byte)Mode.Flying; m_Timer = 6f;
-            m_PushOut.Clear(); m_PushBack.Clear(); m_Out.Value = 0; m_Back.Value = 0;
+            UnlatchAllServer(); // [v0.15.1] uçuşta saptaki bağ çözülür
             foreach (var g in Grabbable.All)
                 if (g != null && g.IsSpawned && !g.IsHeld && g.Body != null && InBed(g.Body.position, pose))
                 { g.MarkHandledServer(); g.Body.linearVelocity = vel + Random.insideUnitSphere; }
@@ -263,6 +361,7 @@ namespace Fener.Gameplay
         Fener.Audio.SoundHandle m_RollSnd;
         void Update()
         {
+            if (IsSpawned) OwnerDriveUpdate(); // [v0.15.1] yerel oyuncu sapa bağlıysa W/S
             float sp = IsSpawned && CurMode == Mode.OnRail && cart != null && cart.gameObject.activeInHierarchy ? Mathf.Abs(m_V.Value) : 0f;
             if (sp > 0.25f)
             {
@@ -273,7 +372,7 @@ namespace Fener.Gameplay
             }
             else if (m_RollSnd.IsValid) { m_RollSnd.Stop(0.25f); m_RollSnd = Fener.Audio.SoundHandle.None; }
         }
-        public override void OnNetworkDespawn() { NightManager.OnRunResetServer -= ResetServer; if (m_RollSnd.IsValid) { m_RollSnd.Stop(0.1f); m_RollSnd = Fener.Audio.SoundHandle.None; } }
+        public override void OnNetworkDespawn() { NightManager.OnRunResetServer -= ResetServer; SeatRider.Unregister(this); m_LatchedLocal = -1; if (m_RollSnd.IsValid) { m_RollSnd.Stop(0.1f); m_RollSnd = Fener.Audio.SoundHandle.None; } }
 
         void Apply(Pose pose)
         {
@@ -288,12 +387,24 @@ namespace Fener.Gameplay
             int n = role == RolePushOut ? m_Out.Value : m_Back.Value;
             string key = role == RolePushOut ? "rail.pushOut" : "rail.pushBack";
             string tail = role == RolePushOut && !HasBuffer ? " " + Loc.T("rail.noBuffer") : "";
-            return Loc.T("p.holdE") + " " + Loc.F(key, n) + tail;
+            // [0.15.1] tek [E] ile kilitlenir (basılı tutma yok); tekrar [E] ya da 2.8 m uzaklaşınca bırakır
+            bool mine = v != null && m_LatchedLocal >= 0; // [v0.15.1] bağlıyken her sap [E] = bırak
+            return (mine ? Loc.T("p.pressE") + " " + Loc.T("rail.release") : Loc.T("p.pressE") + " " + Loc.F(key, n)) + tail;
         }
+        int m_LatchedLocal = -1;
         public bool ControlCan(int role, PlayerController v) => v != null && !v.IsGhost;
-        public float ControlHold(int role, PlayerController v) => 600f;
-        public void ControlInteractServer(int role, ulong id) { }
-        public void ControlHoldServer(int role, ulong id, bool on) => HoldServer(role, id, on);
+        public float ControlHold(int role, PlayerController v) => 0f;
+        public void ControlInteractServer(int role, ulong id)
+        {
+            // [v0.15.1] bağlıysa (hangi sap olursa olsun) bırakır; değilse bu sapa bağlanır (itme W/S ile)
+            if (m_Latch.ContainsKey(id)) { LatchServer(id, -1); return; }
+            if (!Ready || CurMode != Mode.OnRail) return;
+            var p = PlayerController.Get(id);
+            if (p == null || p.IsGhost || p.IsSeated || FenerUtil.Flat(p.transform.position - HandlePos(role)).magnitude > 3.2f) return;
+            LatchServer(id, role);
+        }
+        public void ControlHoldServer(int role, ulong id, bool on) { }
+        [ClientRpc] void LatchClientRpc(ulong id, int role) { if (id == ulong.MaxValue || (NetworkManager != null && NetworkManager.LocalClientId == id)) m_LatchedLocal = role; }
 
         /// <summary>SUNUCU (test): arabayı t'ye koy, hız ver.</summary>
         public void DebugSetServer(float t, float v) { if (!IsServer) return; m_ServerT = Mathf.Clamp01(t); m_ServerV = v; m_T.Value = m_ServerT; m_V.Value = v; }

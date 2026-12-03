@@ -302,6 +302,7 @@ namespace Fener.DebugTools
 
             StartCoroutine(UiGuard());
             if (m_Scenario == "solocarry") yield return SoloCarryScenario(); // [SOLO] iki kişilik eşya tek kişi
+            else if (m_Scenario == "playground") yield return PlaygroundScenario(); // [v0.15.1] Playground kurulumları (AutoPlaytestPlayground.cs)
             else if (m_Scenario == "disconnect" && m_Role != "solo") yield return m_Role == "client" ? DisconnectClient() : DisconnectHost();
             else if (m_Scenario == "latejoin" && m_Role != "solo") yield return m_Role == "client" ? LateJoinClient() : LateJoinHost();
             else if (m_Full && m_Role != "solo") yield return m_Role == "client" ? FullClient() : FullHost();

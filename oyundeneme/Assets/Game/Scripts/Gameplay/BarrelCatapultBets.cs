@@ -1,6 +1,6 @@
 // [İDDİA] MANCINIK İDDİASI (publisher kararı, hafif "iddia defteri"; gerçek para yok, zar/çip yok — kâğıt defter üslubu).
 // Bir oyuncu sepete oturunca yakındaki DİĞER oyunculara 5 sn'lik iddia fişi çıkar (UI: Fener.UI.CatapultBetCard):
-//   [1] Ağa düşer ×2   [2] Karaya iner (yer/ağaç/kaya) ×1.5   [3] Denize düşer ×3. Aynı tuşa tekrar → tutar 25 → 50 → 100 akçe.
+//   [1] Ağa düşer ×2   [2] Karaya iner (yer/ağaç/kaya) ×1.5   [3] Denize düşer ×2.5. Aynı tuşa tekrar → tutar 25 → 50 → 100 akçe.
 // Akçe TAKIM KASASINDAN (kişisel cüzdan yok): yatırırken bekleyen iddialar dahil kasa yetmeli; kazanan kâr kasaya girer, kaybeden tutar
 //   kasadan düşer (eksiye inmez). Bir gecede iddiadan kasaya giren kâr en çok BetNightProfitCap (iş birliğiyle "denize nişan al, ×3 topla"
 //   istismarını sınırlar). Playground: kasaya dokunmaz (sınırsız akçe), gösteri aynı.
@@ -23,9 +23,9 @@ namespace Fener.Gameplay
         // ---------------------------------------------------------------- kurallar (sabit, basit)
         public const int BetChoiceCount = 3;               // 0 ağ, 1 kara, 2 deniz
         public static readonly int[] BetAmounts = { 25, 50, 100 };
-        public static readonly float[] BetOdds = { 2f, 1.5f, 3f };
+        public static readonly float[] BetOdds = { 2f, 1.5f, 2.5f }; // [EKONOMİ 0.15] deniz ×3 → ×2.5
         public const float BetWindow = 5f;
-        public const int BetNightProfitCap = 300;
+        public const int BetNightProfitCap = 100; // [EKONOMİ 0.15] 300 → 100 (para basma kapandı)
         public const float BetNearRange = 40f;
         const float BetResolveTimeout = 20f;
 

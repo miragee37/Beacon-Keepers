@@ -30,6 +30,8 @@ namespace Fener.Core
             FillM5Eclipse(); // [M5 kod] LocTableEclipse.cs (Kör Gece, telsiz SOS; sezon 4 gece metinleri) — SONDA kalsın (eski anahtarları ezer)
             FillBets(); // [İDDİA] LocTableBets.cs (mancınık iddia defteri; yeni anahtarlar, ezmez)
             FillM6Finale(); // [M6 kod] LocTableFinale.cs (Büyük Final; sezon 5 gece metinleri) — EN SONDA (dört gece metinlerini ezer)
+            FillFaint(); // [v0.15.1] LocTableFaint.cs (solo ölüm → kulübede otomatik diriliş; yeni anahtarlar, ezmez)
+            FillSeasonSave(); // [v0.15.1] LocTableSeason.cs (sezon kaydı / checkpoint; yeni anahtarlar, ezmez)
         }
 
         // ================================================================== [M2] istasyon kurulumları + boru hattı + büyük depo
@@ -97,6 +99,7 @@ namespace Fener.Core
             A("res.catapult", "Mancınık atışları: {0} isabet / {1} ıska", "Catapult shots: {0} hits / {1} misses");
             // [M2] mancınıkla oyuncu fırlatma
             A("cat.board", "[E] Sepete otur", "[E] Get in the basket");
+            A("cat.handsFull", "Sepete eller boş oturulur. [Sağ tık] elindekini bırak.", "Empty your hands to get in. [Right click] to put it down.");
             A("cat.riderSelf", "[Boşluk] Sepetten in", "[Space] Climb out");
             A("cat.riderOther", "Sepette {0} oturuyor. Gönüllü.", "{0} is sitting in the basket. Voluntarily.");
             A("cat.fireRider", "[E] İpi çöz: {0} UÇSUN! (nişan {1}°, gerginlik {2})", "[E] Cut the rope: SEND {0} FLYING! (aim {1}°, tension {2})");
@@ -684,6 +687,12 @@ namespace Fener.Core
             A("it.invFull", "Envanter dolu ({0})", "Inventory full ({0})");
             A("it.take", "[E] Al: {0}", "[E] Take: {0}");
             A("it.pocket", "[E] Çantaya al: {0}{1}", "[E] Pocket: {0}{1}"); // [CEP] küçük eşya envantere
+            A("it.place", "[E] Yerleştir: {0} ({1})", "[E] Place: {0} ({1})"); // [v0.15.1] yuvaya otomatik yerleştirme
+            A("place.cart", "Yük arabası", "Hand cart");
+            A("place.rail", "Ray arabası", "Rail cart");
+            A("place.sled", "Kızak", "Sled");
+            A("place.catapult", "Mancınık sepeti", "Catapult basket");
+            A("place.chest", "Teslim sandığı", "Delivery chest");
             A("it.throwDropPocket", "[LMB basılı tut] Fırlat   [RMB] Bırak   [{0}] Çantaya", "[LMB hold] Throw   [RMB] Drop   [{0}] Back in bag");
             A("it.pocketHint","[1-5] Çantadan seç · elde: [E] kullan, [RMB] bırak", "[1-5] Pick from bag · in hand: [E] use, [RMB] drop");
             A("it.value", "({0} akçe)", "({0} gold)");

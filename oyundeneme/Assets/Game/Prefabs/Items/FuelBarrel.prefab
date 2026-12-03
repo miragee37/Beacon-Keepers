@@ -215,7 +215,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Fener.Items.FuelContainer
   ShowTopMostFoldoutHeaderGroup: 1
-  capacity: 35
+  capacity: 100
   spawnFull: 1
   destroyWhenEmpty: 1
 --- !u!1001 &1245529850555951827

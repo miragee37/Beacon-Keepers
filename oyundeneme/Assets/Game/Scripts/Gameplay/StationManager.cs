@@ -123,6 +123,7 @@ namespace Fener.Gameplay
 
         void HandleCompletedServer(Installation inst)
         {
+            if (m_Restoring) return; // [v0.15.1 SEZON KAYDI] kayıttan kurulan: "bu gece kuruldu" + kutlama yok
             var key = new FixedString32Bytes(inst.Id);
             if (!m_CompletedThisNight.Contains(key)) m_CompletedThisNight.Add(key);
             var nm = NightManager.Instance;
@@ -328,6 +329,59 @@ namespace Fener.Gameplay
                 if (!used) return s;
             }
             return 0;
+        }
+
+        // ---------------------------------------------------------------- [v0.15.1] sezon kaydı (SUNUCU)
+        bool m_Restoring;
+
+        /// <summary>SUNUCU (sezon kaydı): bu kurulumun bekleyen (sandıkta + yerde) parçaları. Yerdeki parçalar türe göre havuzdan
+        /// kurulumlara paylaştırılır (aynı parça iki kuruluma sayılmasın) → pool çağıran tarafından tutulur.</summary>
+        public List<StationPart> CapturePendingServer(Installation inst, Dictionary<StationPart, int> loosePool)
+        {
+            var l = new List<StationPart>();
+            if (inst == null) return l;
+            foreach (var t in inst.PartTypes)
+            {
+                int room = Mathf.Max(0, inst.NeededOf(t) - inst.InstalledOf(t));
+                int crate = 0;
+                foreach (var c in KitCrate.All) if (c != null && c.IsSpawned && c.KitId == inst.Id) crate += c.CountOf(t);
+                crate = Mathf.Min(crate, room);
+                int loose = 0;
+                if (loosePool != null && loosePool.TryGetValue(t, out int have) && have > 0) { loose = Mathf.Min(have, room - crate); loosePool[t] = have - loose; }
+                for (int i = 0; i < crate + loose; i++) l.Add(t);
+            }
+            return l;
+        }
+
+        /// <summary>SUNUCU (sezon kaydı): kurulum noktalarını ("10110") ve bekleyen parçaları (tek sandıkta) geri kurar. Kutlama/telgraf yok.</summary>
+        public void RestoreServer(string id, string points, List<StationPart> pending)
+        {
+            if (!IsServer) return;
+            var inst = Get(id);
+            if (inst == null) { Debug.LogWarning($"[FENER] Sezon kaydı: bilinmeyen kurulum '{id}' atlandı"); return; }
+            m_Restoring = true;
+            try
+            {
+                var pts = inst.Points;
+                for (int i = 0; i < pts.Count; i++)
+                    if (pts[i] != null) pts[i].SetInstalledServer(points != null && i < points.Length && points[i] == '1');
+            }
+            finally { m_Restoring = false; }
+            m_CompletedThisNight.Clear();
+            if (pending == null || pending.Count == 0 || inst.IsComplete || StationCatalog.DemoLocked(id)) return;
+            var parts = new List<StationPart>();
+            var room = new Dictionary<StationPart, int>();
+            foreach (var p in pending)
+            {
+                if (!inst.Uses(p)) continue;
+                if (!room.TryGetValue(p, out int r)) r = StillNeededOf(inst, p);
+                if (r <= 0) continue;
+                room[p] = r - 1;
+                parts.Add(p);
+            }
+            if (parts.Count == 0) return;
+            var crate = SpawnCrateServer(id, parts);
+            Debug.Log($"[FENER] Sezon kaydı: {id} bekleyen {parts.Count} parça sandığı {(crate != null ? "doğdu" : "DOĞMADI")}");
         }
 
         // ---------------------------------------------------------------- test / sıfırlama (SUNUCU)

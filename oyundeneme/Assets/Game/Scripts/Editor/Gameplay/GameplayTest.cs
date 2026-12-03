@@ -287,9 +287,18 @@ namespace Fener.EditorTools
             Info("Ruh Çanı diriltti");
             NightManager.DebugSuppressAllGhostFail = false;
 
-            // Herkes hayalet → başarısız (ihtar, %50)
+            // [v0.15.1] Herkes hayalet → gece BİTMEZ: ~6 sn sonra kulübede otomatik diriliş, gece kazancından 25 × oyuncu kesinti
             s_Player.Life.KnockOutServer("test");
-            yield return new Until(() => nm.Phase == GamePhase.Results, 8f, "herkes hayaletken gece bitmedi");
+            yield return 0.5f;
+            Check(nm.FaintPending && nm.Phase == GamePhase.Night, "Bayılma geri sayımı başlamadı / gece bitti");
+            yield return new Until(() => !s_Player.IsGhost, 10f, "solo hayalet kulübede otomatik dirilmedi");
+            Check(nm.Phase == GamePhase.Night, "Bayılma geceyi bitirdi");
+            Check(nm.NightEarnings == 20, "Bayılma kesintisi yanlış: " + nm.NightEarnings);
+            Info("solo bayılma → kulübede dirildi, kazanç " + nm.NightEarnings);
+
+            // Başarısız gece (ihtar, %50) — artık elle bitirilir
+            nm.EndNightServer(false, NightFailReason.AllGhosts);
+            yield return new Until(() => nm.Phase == GamePhase.Results, 8f, "gece bitmedi");
             yield return 0.3f;
             Check(s_Results.Count == 1, "Sonuç verisi gelmedi");
             if (s_Results.Count > 0)
@@ -297,7 +306,7 @@ namespace Fener.EditorTools
                 var r = s_Results[0];
                 Check(!r.success && r.FailReason == NightFailReason.AllGhosts, "Sonuç sebebi yanlış: " + r.FailReason);
                 Check(r.strikesAfter == 1 && nm.Strikes == 1, "İhtar 1 değil");
-                Check(r.keptEarnings == 22 && nm.TeamMoney == 22, $"%50 kazanç korunmadı (kept {r.keptEarnings}, kasa {nm.TeamMoney})");
+                Check(r.keptEarnings == 10 && nm.TeamMoney == 10 && r.faints == 1 && r.faintLost == 25,$"%50 kazanç korunmadı (kept {r.keptEarnings}, kasa {nm.TeamMoney})");
                 Check(r.players != null && r.players.Length == 1 && r.players[0].deaths >= 1 && r.players[0].akceDelivered == 0, "Oyuncu istatistikleri yanlış");
                 Check(r.ReportLines().Count > 4 && r.StampText == "İHTAR", "Rapor satırları/damga yanlış");
                 Info("gece 1 başarısız: " + string.Join(" | ", r.ReportLines()));

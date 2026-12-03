@@ -234,7 +234,7 @@ namespace Fener.Gameplay
         {
             if (p == null || !IsComplete || HasSlingRider || p.IsGhost || p.IsSeated) return false;
             if (p.Ragdoll != null && p.Ragdoll.IsDown) return false;
-            if (p.Carry != null && p.Carry.IsCarrying) return false;
+            if (p.Carry != null && p.Carry.IsCarrying && !CatapultControl.HoldsDrawnPocketItem(p)) return false; // [v0.15.1] cepteki küçük eşya engel değil
             if (HasZipRider && ZipRiderId == p.OwnerClientId) return false;
             return m_SrvPull < 0.05f && Pull01 < 0.05f;
         }
@@ -244,6 +244,8 @@ namespace Fener.Gameplay
             if (!IsServer) return false;
             var p = PlayerController.Get(clientId);
             if (!CanBoardSling(p)) return false;
+            if (p.Inventory != null) p.Inventory.StowDrawnServer(); // [v0.15.1] eldeki küçük eşya çantaya
+            if (p.Carry != null && p.Carry.IsCarrying) return false;
             m_SlingRider.Value = clientId + 1;
             m_SeatFar = 0f;
             Sfx.PlayNet("sling_stretch", SeatFeet);

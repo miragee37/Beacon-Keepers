@@ -198,6 +198,8 @@ namespace Fener.Gameplay
         public override void OnDestroy() { if (Instance == this) Instance = null; base.OnDestroy(); }
 
         void HandleNightStarted() { m_NightHits.Value = 0; m_NightMisses.Value = 0; m_NightBonks.Value = 0; m_NightLaunches.Value = 0; }
+        /// <summary>[v0.15.1 SEZON KAYDI] SUNUCU: sezon toplam isabet/ıska.</summary>
+        public void RestoreTotalsServer(int hits, int misses) { if (!IsServer) return; m_TotalHits.Value = Mathf.Max(0, hits); m_TotalMisses.Value = Mathf.Max(0, misses); }
         void HandleRunReset() { m_TotalHits.Value = 0; m_TotalMisses.Value = 0; m_Aim.Value = 0f; m_Power.Value = PowerDefault; UnloadServer(); m_Rider.Value = 0; BetCancelServer(); }
 
         // ---------------------------------------------------------------- kol animasyonu (herkeste)
@@ -506,6 +508,7 @@ namespace Fener.Gameplay
             var p = PlayerController.Get(clientId);
             if (p == null || !p.IsSpawned || p.IsGhost || p.IsSeated) return false;
             if (!shoved && p.Ragdoll != null && p.Ragdoll.IsDown) return false;
+            if (p.Inventory != null) p.Inventory.StowDrawnServer(); // [v0.15.1] cepten çekilmiş küçük eşya çantaya döner (yere düşmez)
             if (p.Carry != null) p.Carry.ReleaseServer(Vector3.zero);
             m_Rider.Value = clientId + 1;
             m_RiderFar = 0f;

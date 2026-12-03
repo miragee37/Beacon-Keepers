@@ -77,6 +77,8 @@ namespace Fener.Gameplay
         public int itemsDelivered;
         public int itemsBroken;
         public int revives;
+        public int faints;               // [v0.15.1] yaşayan kalmadı → kulübede otomatik diriliş sayısı
+        public int faintLost;            // [v0.15.1] bayılma kesintisi (akçe, gece kazancından)
         public int repairs;
         public float fuelPoured;
         public byte modifier;            // ModifierType
@@ -132,6 +134,7 @@ namespace Fener.Gameplay
             s.SerializeValue(ref eclipse); s.SerializeValue(ref eclipseDarkSeconds); // [M5]
             s.SerializeValue(ref sosCalls); s.SerializeValue(ref sosAnswered); s.SerializeValue(ref sosFound); s.SerializeValue(ref sosTotal); s.SerializeValue(ref sosBonus);
             s.SerializeValue(ref finale); s.SerializeValue(ref finaleShips); s.SerializeValue(ref runNightsOk); // [M6]
+            s.SerializeValue(ref faints); s.SerializeValue(ref faintLost); // [v0.15.1]
             int n = players != null ? players.Length : 0;
             s.SerializeValue(ref n);
             if (s.IsReader) players = new PlayerNightStats[n];
@@ -196,6 +199,7 @@ namespace Fener.Gameplay
             l.Add(Loc.F("res.ships", shipsSaluted, shipsCrashed));
             l.Add(Loc.F("res.items", itemsDelivered, itemsBroken));
             l.Add(Loc.F("res.fuel", Mathf.RoundToInt(fuelPoured), repairs, revives));
+            if (faints > 0) l.Add(Loc.F("res.faints", faints, faintLost)); // [v0.15.1]
             if (telegramsTotal > 0) l.Add(Loc.F("res.telegrams", telegramsDone, telegramsTotal));
             string built = BuiltTonightText;
             if (built.Length > 0) l.Add(Loc.F("res.built", built)); // [M2 UI]

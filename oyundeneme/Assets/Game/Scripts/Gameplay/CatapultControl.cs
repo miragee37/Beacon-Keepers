@@ -39,7 +39,12 @@ namespace Fener.Gameplay
                         return Loc.F("cat.riderOther", r != null ? r.Nickname : Loc.T("toast.someone"));
                     }
                     if (c.IsLoaded) return h != null ? Loc.T("cat.seatFull") : Loc.T("cat.unload");
-                    if (h == null) return CanBoard(viewer) ? Loc.T("cat.board") : Loc.T("cat.seatEmpty");
+                    if (h == null)
+                    {
+                        if (CanBoard(viewer)) return Loc.T("cat.board");
+                        // [v0.15.1] elde büyük (cebe girmeyen) eşya: neden binemediğini söyle (eskiden "varil koy" yazıyordu)
+                        return viewer.Carry != null && viewer.Carry.IsCarrying ? Loc.T("cat.handsFull") : Loc.T("cat.seatEmpty");
+                    }
                     if (h.IsEmpty) return Loc.T("intake.empty");
                     return Loc.F("cat.load", h.Grabbable.LocalizedName, Mathf.CeilToInt(h.Fuel));
                 }
@@ -66,9 +71,18 @@ namespace Fener.Gameplay
             var c = catapult;
             if (p == null || c == null || p.IsGhost || p.IsSeated || c.IsLoaded || c.HasRider || c.IsFiring) return false;
             if (p.Ragdoll != null && p.Ragdoll.IsDown) return false;
-            if (p.Carry != null && p.Carry.IsCarrying) return false;
+            if (p.Carry != null && p.Carry.IsCarrying && !HoldsDrawnPocketItem(p)) return false;
             if (p.IsOwner && Fener.UI.PhotoMode.SelfieActive) return false;
             return true;
+        }
+
+        /// <summary>[v0.15.1] Eldeki eşya cepten çekilmiş küçük eşya mı (dal/odun/değerli…)? Binince sunucu çantaya geri koyar
+        /// (BarrelCatapult.BoardServer / Zipline.BoardSlingServer). Playground'da malzeme alınca hep elde kalıyor ve biniş kilitleniyordu.</summary>
+        public static bool HoldsDrawnPocketItem(PlayerController p)
+        {
+            if (p == null || p.Carry == null || p.Inventory == null) return false;
+            var held = p.Carry.HeldItem;
+            return held != null && p.Inventory.DrawnItem == held;
         }
 
         static string Pips(int n) { var s = ""; for (int i = 1; i <= BarrelCatapult.PowerMax; i++) s += i <= n ? "●" : "○"; return s; }

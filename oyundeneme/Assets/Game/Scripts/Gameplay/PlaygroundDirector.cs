@@ -51,7 +51,7 @@ namespace Fener.Gameplay
         readonly NetworkVariable<bool> m_ColdOn = new NetworkVariable<bool>(true);
 
         // sunucu
-        bool m_Setup;
+        bool m_Setup, m_NightKick;
         float m_RefillT, m_MoneyT;
         readonly NetworkObject[] m_SlotItems = new NetworkObject[SupplySpots.Length];
         readonly List<NetworkObject> m_Live = new List<NetworkObject>();
@@ -128,6 +128,8 @@ namespace Fener.Gameplay
                 CompleteAllServer();
                 m_RefillT = 0.5f;
             }
+            // [v0.15.1] gece-yalnız kurulumlar (jeneratör, boru akışı, fişek sandığı) baştan çalışsın: kulübe evresinde açılırsa geceyi başlat
+            if (!m_NightKick && nm.Phase == GamePhase.Hub) { m_NightKick = true; if (nm.StartNightServer(true)) Debug.Log("[FENER] Playground: gece kendiliğinden başlatıldı"); }
 
             m_MoneyT -= dt;
             if (m_MoneyT <= 0f)
@@ -150,7 +152,30 @@ namespace Fener.Gameplay
             if (TowerCrane.Instance != null) TowerCrane.Instance.DebugSetFrayServer(TowerCrane.Fray.Ok);
             if (PipelineBreak.Instance != null) PipelineBreak.Instance.DebugSetServer(PipelineBreak.Phase.None);
             if (Oiler.Instance != null) Oiler.Instance.SetOilServer(1f);
-            Debug.Log($"[FENER] Playground: {n} kurulum tamamlandı (toplam {sm.InstallationCount})");
+            // [v0.15.1] işletme durumu da hazır: jeneratör deposu dolu (durmuş, ip çekilince çalışır), oto düdük kurulu, fişek sandığı dolu,
+            // boru hattı deposu dolu (akış görünür), mancınık/zipline/ray arabası takılı kalmış binici/yük temizlenir
+            if (Generator.Instance != null && !Generator.Instance.IsRunning) Generator.Instance.DebugSetServer(Generator.GenState.Off, 1f);
+            if (AutoFogHorn.Instance != null) AutoFogHorn.Instance.DebugSetTensionServer(1f);
+            if (FlareRamp.Instance != null) FlareRamp.Instance.DebugRefillServer();
+            if (FuelDepot.Instance != null) FuelDepot.Instance.DebugSetLevelServer(1f);
+            var bc = BarrelCatapult.Instance;
+            if (bc != null && !bc.IsFiring) { if (bc.HasRider) bc.ClearRiderServer("playground onar"); if (bc.IsLoaded) bc.UnloadServer(); }
+            Debug.Log($"[FENER] Playground: {n} kurulum tamamlandı (toplam {sm.InstallationCount}, hepsi kurulu: {sm.CompletedCount == sm.InstallationCount})");
+        }
+
+        /// <summary>[v0.15.1] Kurulumun KULLANILDIĞI yer (ışınlanma): mancınık sepetinin yanı, zipline tepesi; diğerleri ilk nokta.</summary>
+        static bool UseSpot(Installation inst, out Vector3 pos, out Vector3 look)
+        {
+            pos = look = Vector3.zero;
+            if (inst == null) return false;
+            if (inst.Id == StationCatalog.Catapult && BarrelCatapult.Instance != null)
+            { pos = BarrelCatapult.Instance.UnboardPosition; look = BarrelCatapult.Instance.SeatPosition; return true; }
+            if (inst.Id == StationCatalog.Zipline && Zipline.Instance != null)
+            {
+                Vector3 f = Flat(Zipline.TangentAt(0.05f));
+                pos = Zipline.Instance.TopBoardPos - f * 0.6f; look = Zipline.Instance.TopBoardPos + Vector3.up * 1.6f + f; return true;
+            }
+            return false;
         }
 
         void EmptyAllServer()
@@ -309,11 +334,17 @@ namespace Fener.Gameplay
                         ToastServer("Playground: final perdesi " + (act + 1) + (ok ? " başladı" : " başlamadı (zaten sis/fırtına var ya da sistem yok)") + " (" + name + ")");
                     }
                     break;
-                case Cmd.CompleteAll: CompleteAllServer(); break;
+                case Cmd.CompleteAll: CompleteAllServer(); EnsureNightServer(); ToastServer("Playground: bütün kurulumlar kurulu + onarıldı (" + name + ")"); break;
                 case Cmd.EmptyAll: EmptyAllServer(); ToastServer("Playground: kurulumlar boşaltıldı, parça sandıkları ambarın önünde (" + name + ")"); break;
                 case Cmd.RefillNow: RefillServer(); break;
                 case Cmd.Teleport:
-                    if (who != null && TryTeleportTarget(arg, out var pos)) who.TeleportServer(pos, Quaternion.LookRotation(Flat(TargetCenter(arg) - pos)));
+                    if (who == null) break;
+                    {
+                        var smT = StationManager.Instance;
+                        var instT = smT != null && arg >= 2 && arg - 2 < smT.InstallationCount ? smT.Installations[arg - 2] : null;
+                        if (UseSpot(instT, out var up, out var ul)) { who.TeleportServer(up, Quaternion.LookRotation(Flat(ul - up))); break; } // [v0.15.1]
+                    }
+                    if (TryTeleportTarget(arg, out var pos)) who.TeleportServer(pos, Quaternion.LookRotation(Flat(TargetCenter(arg) - pos)));
                     break;
             }
             Debug.Log($"[FENER] Playground komutu: {(Cmd)cmd} ({arg}) ← {name}");

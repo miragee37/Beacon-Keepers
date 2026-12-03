@@ -64,6 +64,8 @@ namespace Fener.Gameplay
 
         void HandleCompleted(Installation i) { if (IsServer && i == installation) Refill(); }
         void Refill() { if (IsServer && IsComplete) m_Shells.Value = (byte)shellsPerNight; }
+        /// <summary>[v0.15.1 PLAYGROUND] SUNUCU: sandığı gece başı gibi doldur ("Hepsini kur + onar").</summary>
+        public void DebugRefillServer() => Refill();
         void HandleReset() { m_Loaded.Value = 0; m_Shells.Value = 0; m_Pending.Clear(); }
 
         // ---------------------------------------------------------------- sunucu

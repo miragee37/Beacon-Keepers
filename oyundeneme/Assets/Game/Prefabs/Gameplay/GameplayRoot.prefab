@@ -83,7 +83,8 @@ MonoBehaviour:
   nightDurationOverride: 0
   resultsAutoContinueSeconds: 25
   gameOverAutoResetSeconds: 15
-  allGhostsGraceSeconds: 3
+  faintReviveSeconds: 6
+  faintPenaltyPerPlayer: 25
   lowFuelFraction: 0.25
   tenseWraithDistance: 12
   playerSpawnPoints: {fileID: 0}

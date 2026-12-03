@@ -96,8 +96,8 @@ namespace Fener.EditorTools.Build
             var player = BuildPlayer(s_Corpse);
 
             var gp = LoadOrCreateAsset<GameplayPrefabs>(GameplayPrefabsPath);
-            gp.fuelCan = BuildFuel("FuelCan", "Item_FuelCanister", "Yakıt Bidonu", 8f, 12f);
-            gp.fuelBarrel = BuildFuel("FuelBarrel", "Item_FuelBarrel", "Yakıt Varili", 45f, 35f);
+            gp.fuelCan = BuildFuel("FuelCan", "Item_FuelCanister", "Yakıt Bidonu", 8f, 36f);   // [0.15.1] publisher: bidon 12 → 36
+            gp.fuelBarrel = BuildFuel("FuelBarrel", "Item_FuelBarrel", "Yakıt Varili", 45f, 100f); // [0.15.1] 35 → 100 (iki kişilik = depo dolusu)
             gp.valuables = new List<ValuableEntry>();
             gp.wreckValuables = new List<ValuableEntry>();
             foreach (var v in Valuables)

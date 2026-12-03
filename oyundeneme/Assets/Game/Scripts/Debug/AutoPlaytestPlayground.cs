@@ -1,0 +1,232 @@
+// [v0.15.1] Otomatik test: "-autotest -playground -autotest-scenario playground" (ya da Playground exe'si + "-autotest -autotest-scenario playground").
+// Playground'da bütün kurulumlar baştan TAM ÇALIŞIR mı: kurulu + işletme durumu + kontrol tetikleri açık + kulübe kapısı kilitsiz + gece;
+// sonra gerçek [E] girdisiyle: elde cepten çekilmiş dal varken mancınık sepetine bin + fırlat, vinç sepetini kaldır, ray arabasına bağlan + W ile sür,
+// zipline'a bin (2P'de zipline istemcide). Her kontrol log'a "OK ..." ya da "FAIL: ..." yazar (tools/run-2p-test.ps1 -Scenario playground).
+using System.Collections;
+using System.Collections.Generic;
+using Fener.Core;
+using Fener.Gameplay;
+using Fener.Items;
+using Fener.Player;
+using Fener.Visual;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Fener.DebugTools
+{
+    public partial class AutoPlaytest
+    {
+        IEnumerator PlaygroundScenario()
+        {
+            Step($"PG1 [{m_Role}] Playground modu + kurulum durumu");
+            yield return WaitFor(() => PlaygroundDirector.Active, 15f);
+            if (!PlaygroundDirector.Active) { Fail($"Playground modu açık değil (Playground.IsActive={Playground.IsActive}; exe'ye -playground verildi mi?)"); yield break; }
+            Ok("Playground modu AÇIK");
+            var sm = StationManager.Instance;
+            if (sm == null) { Fail("StationManager yok"); yield break; }
+            yield return WaitFor(() => sm.CompletedCount == sm.InstallationCount && sm.InstallationCount > 0, 15f);
+            foreach (var inst in sm.Installations)
+                if (inst != null) { if (inst.IsComplete) Ok($"kurulu: {inst.Id} ({inst.InstalledCount}/{inst.Total})"); else Fail($"kurulu DEĞİL: {inst.Id} ({inst.InstalledCount}/{inst.Total})"); }
+            var nm = NightManager.Instance;
+            yield return WaitFor(() => nm != null && nm.IsNight, 15f);
+            if (nm != null && nm.IsNight) Ok("gece açık (gece-yalnız kurulumlar çalışır)"); else Fail($"gece başlamadı (evre {(nm != null ? nm.Phase.ToString() : "-")})");
+            var door = HingedDoor.CabinDoor;
+            if (door == null || !door.Locked) Ok("kulübe kapısı kilitsiz"); else Fail("kulübe kapısı kilitli");
+            yield return new WaitForSeconds(1f);
+            PlaygroundReadinessChecks();
+
+            bool solo = m_Role == "solo";
+            if (m_Role == "client")
+            {
+                yield return new WaitForSeconds(4f); // host mancınıkla meşgulken
+                yield return PgZipline();
+                yield return new WaitForSeconds(20f); // host bitirsin
+                yield break;
+            }
+            yield return PgCatapultWithPocketItem();
+            yield return PgCrane();
+            yield return PgRailCart();
+            if (solo) yield return PgZipline();
+            else yield return new WaitForSeconds(15f); // istemcinin zipline adımı bitsin
+            yield return Finishline();
+        }
+
+        void PlaygroundReadinessChecks()
+        {
+            Step($"PG2 [{m_Role}] işletme durumu + tetikler");
+            void Chk(string what, bool ok, string detail) { if (ok) Ok($"hazır: {what} ({detail})"); else Fail($"hazır DEĞİL: {what} ({detail})"); }
+            var bc = BarrelCatapult.Instance;
+            Chk("mancınık", bc != null && bc.IsComplete && !bc.IsLoaded && !bc.HasRider && !bc.IsFiring, bc != null ? $"kurulu {bc.IsComplete}, dolu {bc.IsLoaded}, binici {bc.HasRider}" : "yok");
+            var z = Zipline.Instance;
+            Chk("zipline/sapan", z != null && z.IsComplete && z.TrolleyDocked && !z.HasSlingRider, z != null ? $"kurulu {z.IsComplete}, makara tepede {z.TrolleyDocked}" : "yok");
+            var cr = TowerCrane.Instance;
+            Chk("vinç", cr != null && cr.IsComplete && cr.RopeState == TowerCrane.Fray.Ok, cr != null ? $"kurulu {cr.IsComplete}, halat {cr.RopeState}" : "yok");
+            var oi = Oiler.Instance;
+            Chk("yağlayıcı", oi != null && oi.IsWorking, oi != null ? $"yağ %{Mathf.RoundToInt(oi.Oil01 * 100f)}" : "yok");
+            var ah = AutoFogHorn.Instance;
+            Chk("oto düdük", ah != null && ah.IsComplete && ah.Tension > 0.5f, ah != null ? $"kurulu {ah.IsComplete}, yay {ah.Tension:F2}" : "yok");
+            var gh = GullHorn.Instance;
+            Chk("martı düdüğü", gh != null && gh.IsComplete, gh != null ? $"durum {gh.State}" : "yok");
+            var gen = Generator.Instance;
+            Chk("jeneratör", gen != null && gen.GenInstalled && gen.Fuel01 > 0.5f, gen != null ? $"kurulu {gen.GenInstalled}, yakıt %{Mathf.RoundToInt(gen.Fuel01 * 100f)}, {gen.State}" : "yok");
+            var fr = FlareRamp.Instance;
+            Chk("fişek rampası", fr != null && fr.IsComplete && fr.Shells > 0, fr != null ? $"fişek {fr.Shells}" : "yok");
+            var rc = RailCart.Instance;
+            Chk("ray arabası", rc != null && rc.Ready && rc.CurMode == RailCart.Mode.OnRail, rc != null ? $"hazır {rc.Ready}, {rc.CurMode}" : "yok");
+            var sl = Sled.Instance;
+            Chk("kızak", sl != null && sl.IsComplete && sl.CurMode == Sled.Mode.Docked, sl != null ? $"{sl.CurMode}" : "yok");
+            var fd = FuelDepot.Instance;
+            Chk("boru hattı", fd != null && fd.PipelineComplete && !PipelineBreak.IsBurst, fd != null ? $"tamam {fd.PipelineComplete}" : "yok");
+            CountControls<CatapultControl>("mancınık");
+            CountControls<ZiplineControl>("zipline");
+            CountControls<CraneControl>("vinç");
+            CountControls<OilerControl>("yağlayıcı");
+            CountControls<StationControl>("M4 (jeneratör/fişek/ray/kızak/boru)");
+        }
+
+        void CountControls<T>(string label) where T : Component
+        {
+            int total = 0, on = 0;
+            foreach (var c in FindObjectsByType<T>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                var col = c.GetComponent<Collider>();
+                if (col == null) continue;
+                total++;
+                if (col.enabled && c.gameObject.activeInHierarchy) on++;
+            }
+            if (total > 0 && on > 0) Ok($"tetikler açık: {label} {on}/{total}");
+            else Fail($"tetik kapalı: {label} {on}/{total}");
+        }
+
+        void TeleportMe(Vector3 pos, Vector3 lookAt)
+        {
+            Vector3 f = FenerUtil.Flat(lookAt - pos); if (f.sqrMagnitude < 0.01f) f = Vector3.forward;
+            if (Unity.Netcode.NetworkManager.Singleton != null && Unity.Netcode.NetworkManager.Singleton.IsServer) Me.TeleportServer(pos, Quaternion.LookRotation(f));
+            else Me.TeleportLocal(pos, Quaternion.LookRotation(f).eulerAngles.y);
+        }
+
+        IEnumerator PgCatapultWithPocketItem()
+        {
+            Step($"PG3 [{m_Role}] mancınık: elde cepten dal varken [E] sepete otur → fırlat → in");
+            var cat = BarrelCatapult.Instance;
+            if (cat == null || !cat.IsComplete) { Fail("mancınık kurulu değil"); yield break; }
+            // kulübe doğu avlusundaki playground malzemesinden küçük eşya al (cepten ele gelir)
+            Grabbable item = null; float bd = 25f;
+            foreach (var g in Grabbable.All)
+            {
+                if (g == null || !g.IsSpawned || g.IsHeld || !g.IsPocketable || g.GetComponent<FuelContainer>() != null) continue;
+                float d = Vector3.Distance(g.transform.position, new Vector3(8f, g.transform.position.y, -70f));
+                if (d < bd) { bd = d; item = g; }
+            }
+            if (item != null)
+            {
+                TeleportMe(item.transform.position + new Vector3(1.4f, 0.3f, 0f), item.transform.position);
+                yield return new WaitForSeconds(1f);
+                yield return GrabTarget(item);
+            }
+            else Log("UYARI: avluda küçük eşya bulunamadı, eli boş deneniyor");
+            bool heldBefore = Me.Carry != null && Me.Carry.IsCarrying;
+            Vector3 stand = cat.UnboardPosition;
+            TeleportMe(stand, cat.SeatPosition);
+            yield return new WaitForSeconds(1.2f);
+            for (int i = 0; i < 12; i++) { Look(cat.SeatPosition); yield return null; }
+            string prompt = Me.Interactor.CurrentPrompt;
+            for (int k = 0; k < 3 && !cat.HasRider; k++) { Look(cat.SeatPosition); yield return Tap(Key.E); yield return WaitFor(() => cat.HasRider, 1.5f); }
+            if (cat.HasRider) Ok($"MANCINIK: [E] ile sepete binildi (elde eşya vardı: {heldBefore}, ipucu '{prompt}', şimdi elde {(Me.Carry.IsCarrying ? "eşya VAR" : "boş")})");
+            else { Fail($"MANCINIK: [E] ile sepete binilemedi (elde eşya {heldBefore}, ipucu '{prompt}')"); yield break; }
+            if (heldBefore && Me.Inventory != null && item != null && Me.Inventory.PocketSlotOf(item) >= 0) Ok("eldeki küçük eşya çantaya döndü");
+            else if (heldBefore) Log("UYARI: eldeki eşya çantada görünmüyor (yere düşmüş olabilir)");
+            yield return WaitFor(() => CatapultRider.Local != null && CatapultRider.Local.IsSeated, 3f);
+            if (Unity.Netcode.NetworkManager.Singleton.IsServer)
+            {
+                if (!cat.FireServer(Me.OwnerClientId)) { Fail("MANCINIK: ateşlenemedi"); yield break; }
+            }
+            else
+            {
+                Vector3 rel = cat.transform.position; // istemci: ipe bakıp [E] (test kancası yok)
+                for (int i = 0; i < 6; i++) { Look(rel); yield return null; }
+                yield return Tap(Key.E);
+            }
+            yield return WaitFor(() => CatapultRider.Local != null && CatapultRider.Local.InFlight, 4f);
+            if (CatapultRider.Local != null && CatapultRider.Local.InFlight) Ok("MANCINIK: oyuncu fırlatıldı"); else { Fail("MANCINIK: fırlatılmadı"); yield break; }
+            yield return Shot("pg_catapult_flight");
+            yield return WaitFor(() => CatapultRider.Local == null || !CatapultRider.Local.InFlight, 15f);
+            yield return new WaitForSeconds(3f);
+            if (!cat.HasRider && (CatapultRider.Local == null || !CatapultRider.Local.InFlight)) Ok($"MANCINIK: indi @ {Me.transform.position}");
+            else Fail("MANCINIK: uçuş bitmedi");
+        }
+
+        IEnumerator PgCrane()
+        {
+            Step($"PG4 [{m_Role}] vinç: tambur sağ yarısında [E basılı tut] → sepet kalkar");
+            var crane = TowerCrane.Instance;
+            if (crane == null || !crane.IsComplete) { Fail("vinç kurulu değil"); yield break; }
+            if (Unity.Netcode.NetworkManager.Singleton.IsServer) crane.DebugSetRopeServer(TowerCrane.RopeMax);
+            Vector3 drum = crane.DrumPos, right = crane.transform.right, fwd = crane.transform.forward;
+            Vector3 stand = drum + right * 0.45f - fwd * 1.3f; stand = IslandAnchors.Ground(stand.x, stand.z) + Vector3.up * 0.1f;
+            TeleportMe(stand, drum);
+            yield return new WaitForSeconds(1.2f);
+            float r0 = crane.RopeLength;
+            Vector3 aim = drum + right * 0.45f;
+            for (int i = 0; i < 10; i++) { Look(aim); yield return null; }
+            string pc = Me.Interactor.CurrentPrompt;
+            yield return HoldE(aim, () => crane.RopeLength < r0 - 2.5f, 7f);
+            if (crane.RopeLength < r0 - 1f) Ok($"VİNÇ: sepet kalktı {r0:F1} → {crane.RopeLength:F1} m (ipucu '{pc}')");
+            else Fail($"VİNÇ: sepet kalkmadı {r0:F1} → {crane.RopeLength:F1} (ipucu '{pc}')");
+        }
+
+        IEnumerator PgRailCart()
+        {
+            Step($"PG5 [{m_Role}] ray arabası: arka sapa [E] bağlan → W ile sür → [Boşluk] bırak");
+            var rc = RailCart.Instance;
+            if (rc == null || !rc.Ready || rc.CartTransform == null) { Fail("ray arabası hazır değil"); yield break; }
+            yield return WaitFor(() => rc.CurMode == RailCart.Mode.OnRail && Mathf.Abs(rc.Speed) < 0.2f, 8f);
+            Transform cart = rc.CartTransform;
+            Vector3 handle = cart.TransformPoint(new Vector3(0f, 0.9f, -1.6f));
+            Vector3 stand = cart.TransformPoint(new Vector3(0f, 0f, -2.5f));
+            stand = IslandAnchors.Ground(stand.x, stand.z) + Vector3.up * 0.1f;
+            TeleportMe(stand, handle);
+            yield return new WaitForSeconds(1.2f);
+            for (int i = 0; i < 12; i++) { Look(handle); yield return null; }
+            string p = Me.Interactor.CurrentPrompt;
+            yield return Tap(Key.E);
+            yield return WaitFor(() => !string.IsNullOrEmpty(RailCart.LocalHint), 2f);
+            if (string.IsNullOrEmpty(RailCart.LocalHint)) { Fail($"RAY: sapa bağlanılamadı (ipucu '{p}')"); yield break; }
+            Ok($"RAY: sapa bağlandı (ipucu '{p}')");
+            float t0 = rc.T;
+            SetKeys(Key.W);
+            float t = 0f; while (t < 3f) { t += Time.deltaTime; yield return null; }
+            Release();
+            if (Mathf.Abs(rc.T - t0) > 0.005f) Ok($"RAY: W ile sürüldü t {t0:F3} → {rc.T:F3}"); else Fail($"RAY: araba gitmedi (t {t0:F3} → {rc.T:F3})");
+            yield return Tap(Key.Space);
+            yield return WaitFor(() => string.IsNullOrEmpty(RailCart.LocalHint), 2f);
+            if (string.IsNullOrEmpty(RailCart.LocalHint)) Ok("RAY: [Boşluk] ile bırakıldı"); else Fail("RAY: bırakılamadı");
+            yield return new WaitForSeconds(0.8f);
+            if (Unity.Netcode.NetworkManager.Singleton.IsServer) rc.DebugSetServer(0f, 0f);
+        }
+
+        IEnumerator PgZipline()
+        {
+            Step($"PG6 [{m_Role}] zipline: tepede [E] → kay → in");
+            var zip = Zipline.Instance;
+            if (zip == null || !zip.IsComplete) { Fail("zipline kurulu değil"); yield break; }
+            yield return WaitFor(() => zip.TrolleyDocked, 20f);
+            Vector3 dock = StationAnchors.ZipCablePoint(Zipline.TDock);
+            Vector3 zf = FenerUtil.Flat(Zipline.TangentAt(0.05f)).normalized;
+            Vector3 zs = zip.TopBoardPos - zf * 0.6f;
+            TeleportMe(zs + Vector3.up * 0.1f, zs + zf);
+            yield return new WaitForSeconds(1.2f);
+            Vector3 grab = dock + Vector3.down * 1.0f;
+            for (int i = 0; i < 10; i++) { Look(grab); yield return null; }
+            string pz = Me.Interactor.CurrentPrompt;
+            for (int k = 0; k < 3 && !zip.HasZipRider; k++) { Look(grab); yield return Tap(Key.E); yield return WaitFor(() => zip.HasZipRider, 1.5f); }
+            if (zip.HasZipRider) Ok($"ZİPLİNE: [E] ile makaraya tutunuldu (ipucu '{pz}')");
+            else { Fail($"ZİPLİNE: [E] ile binilemedi (ipucu '{pz}', makara tepede {zip.TrolleyDocked})"); yield break; }
+            yield return new WaitForSeconds(1.5f);
+            yield return Shot("pg_zipline");
+            yield return WaitFor(() => ZipRider.Local == null || !ZipRider.Local.IsZipping, 20f);
+            float dEnd = Vector3.Distance(Me.transform.position, zip.DismountPos);
+            if (dEnd < 3.5f) Ok($"ZİPLİNE: alt istasyonda indi ({dEnd:F1} m)"); else Fail($"ZİPLİNE: inişe uzaklık {dEnd:F1} m");
+        }
+    }
+}

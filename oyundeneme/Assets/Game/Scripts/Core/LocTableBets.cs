@@ -10,8 +10,8 @@ namespace Fener.Core
             A("cat.bet.title", "İDDİA DEFTERİ", "WAGER LEDGER");
             A("cat.bet.secs", "{0} sn", "{0} s");
             A("cat.bet.closed", "KAPANDI", "CLOSED");
-            A("cat.bet.cardBody", "{0} sepette. Nereye düşer?\n[1] Ağa ×2    [2] Karaya ×1,5    [3] Denize ×3",
-                "{0} is in the basket. Where do they land?\n[1] Net ×2    [2] Dry land ×1.5    [3] Sea ×3");
+            A("cat.bet.cardBody", "{0} sepette. Nereye düşer?\n[1] Ağa ×2    [2] Karaya ×1,5    [3] Denize ×2,5",
+                "{0} is in the basket. Where do they land?\n[1] Net ×2    [2] Dry land ×1.5    [3] Sea ×2.5");
             A("cat.bet.hint", "Aynı tuşa tekrar bas: 25, 50, 100 akçe. Takım kasasından.", "Same key again: 25, 50, 100 coins. From the team till.");
             A("cat.bet.hintFree", "Aynı tuşa tekrar bas: 25, 50, 100 akçe. Burada kasa dert değil.", "Same key again: 25, 50, 100 coins. The till doesn't care here.");
             A("cat.bet.broke", "Kasa bu iddiayı karşılamıyor. Defter not aldı.", "The till can't cover that. The ledger has made a note.");

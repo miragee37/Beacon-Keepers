@@ -146,6 +146,23 @@ namespace Fener.Gameplay
             for (int i = 0; i < Count; i++) { S(i).Value = Untouched; m_ClearedNights[i] = 0; m_PendingPushAt[i] = -1f; }
         }
 
+        /// <summary>[v0.15.1 SEZON KAYDI] SUNUCU: temizlenmiş ağacın yeniden büyüme sayacı.</summary>
+        public int ClearedNightsServer(int i) => m_ClearedNights != null && i >= 0 && i < m_ClearedNights.Length ? m_ClearedNights[i] : 0;
+
+        bool m_Restoring;
+        /// <summary>[v0.15.1 SEZON KAYDI] SUNUCU: ağaç durumunu kayıttan kurar (devrilme animasyonu/sesi/odun yok).</summary>
+        public void RestoreServer(int i, byte state, int clearedNights)
+        {
+            if (!IsServer || i < 0 || i >= Count) return;
+            m_Restoring = true;
+            try { S(i).Value = state; }
+            finally { m_Restoring = false; }
+            m_ClearedNights[i] = Mathf.Max(0, clearedNights);
+            m_PendingPushAt[i] = -1f; m_PendingWoodAt[i] = -1f;
+            m_FallT[i] = 1f;
+            Apply(i);
+        }
+
         // ---------------------------------------------------------------- sunucu: vuruş
         /// <summary>SUNUCU (SwingTool): isabet noktası bir kesilebilir ağaçtaysa işler. axe=false (kazma) → yalnız ses.</summary>
         public bool TryHitServer(Vector3 point, PlayerController holder, bool axe)
@@ -348,6 +365,7 @@ namespace Fener.Gameplay
 
         void OnStateChanged(int i, byte prev, byte cur)
         {
+            if (m_Restoring) { m_FallT[i] = 1f; Apply(i); return; } // [v0.15.1 SEZON KAYDI]
             bool wasStanding = prev < FallenBase, nowFallen = cur > FallenBase && cur != Cleared;
             if (wasStanding && nowFallen)
             {

@@ -120,9 +120,12 @@ namespace Fener.Gameplay
             m_WraithTarget = WraithTargetCount(nm.NightIndex, pc, nm.ActiveModifier);
             if (AutoSpawnEnemies)
             {
-                float t = Range(firstWraithDelay.x, firstWraithDelay.y);
-                for (int i = 0; i < m_WraithTarget; i++) { m_WraithSchedule.Add(t); t += wraithStagger * Range(0.7f, 1.3f); }
-                SpawnCrabs(nm.NightIndex, pc);
+                if (!Playground.IsActive) // [0.15.1] Playground'da canavar yok (hortlak + yengeç); martılar düdük denemesi için kalır
+                {
+                    float t = Range(firstWraithDelay.x, firstWraithDelay.y);
+                    for (int i = 0; i < m_WraithTarget; i++) { m_WraithSchedule.Add(t); t += wraithStagger * Range(0.7f, 1.3f); }
+                    SpawnCrabs(nm.NightIndex, pc);
+                }
                 SpawnGulls(pc, nm.ActiveModifier);
             }
             if (b.IsKeeperBirdFree(pc) || nm.HasUpgrade(UpgradeType.KeeperBird)) SpawnKeeperBird();
@@ -315,6 +318,7 @@ namespace Fener.Gameplay
         public FogWraith SpawnWraithServer()
         {
             if (!IsServer || prefabs == null || prefabs.fogWraith == null) return null;
+            if (Playground.IsActive) return null; // [0.15.1] Playground'da hortlak yok (tutulma/sis dalgası dahil)
             Vector3 p = FindWraithSpawn(minWraithSpawnDistance);
             var no = SpawnTracked(prefabs.fogWraith, p, RandomYaw());
             return no != null ? no.GetComponent<FogWraith>() : null;

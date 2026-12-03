@@ -69,6 +69,9 @@ namespace Fener.Core
             // ---- araba rayı
             A("rail.pushOut", "Fenere doğru it ({0}/2)", "Push toward the lamp ({0}/2)");
             A("rail.pushBack", "Ambara doğru it ({0}/2)", "Push toward the barn ({0}/2)");
+            A("p.pressE", "[E]", "[E]"); // [0.15.1] vagon: tek basış
+            A("rail.release", "Vagonu bırak", "Let go of the cart");
+            A("rail.drive", "[W/S] Sür · [E] Bırak", "[W/S] Drive · [E] Let go"); // [v0.15.1] sapa bağlıyken
             A("rail.noBuffer", "Uçta tampon yok.", "No buffer at the end.");
             A("rail.bonk", "{0} tampona çarpınca arabadan düştü.", "{0} fell out of the cart at the buffer.");
             A("rail.flew", "Ray arabası raydan uçtu. Tampon bunun için vardı.", "The rail cart flew off the end. That's what the buffer was for.");

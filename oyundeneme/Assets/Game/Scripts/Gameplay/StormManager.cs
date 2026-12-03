@@ -156,6 +156,8 @@ namespace Fener.Gameplay
             return true;
         }
         public bool StrikePending => m_StrikeAt >= 0f;
+        /// <summary>[QA 0.15.1] SUNUCU: bu oturumda düşen yıldırım sayısı (test: belirli bir uyarının düştüğünü doğrulamak için).</summary>
+        public int StrikeCountServer { get; private set; }
 
         // ---------------------------------------------------------------- yaşam döngüsü
         void Awake() { Instance = this; }
@@ -527,6 +529,7 @@ namespace Fener.Gameplay
 
         void DoStrikeServer(NightManager nm)
         {
+            StrikeCountServer++;
             StrikeRpc(m_StrikePoint, m_StrikeGround, m_StrikeLighthouse);
             int zapped = 0;
             foreach (var p in PlayerController.All)

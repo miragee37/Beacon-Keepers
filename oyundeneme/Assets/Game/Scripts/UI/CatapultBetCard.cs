@@ -1,6 +1,6 @@
 // [İDDİA] Mancınık iddia fişi (yerel). Talimat fişinin (HUD "Tutorial", G_PaperTorn + ataç + daktilo başlık) çalışma anı kopyası,
 // ekranın sağ ortasında: prefab/UIBuilder değişmez. BarrelCatapult iddia olaylarını dinler (kurallar: Gameplay/BarrelCatapultBets.cs).
-//   Açık (5 sn): [1] Ağa ×2  [2] Karaya ×1,5  [3] Denize ×3 — aynı tuşa tekrar → 25 → 50 → 100 akçe. Açıkken 1/2/3 alet yuvasına gitmez.
+//   Açık (5 sn): [1] Ağa ×2  [2] Karaya ×1,5  [3] Denize ×2,5 — aynı tuşa tekrar → 25 → 50 → 100 akçe. Açıkken 1/2/3 alet yuvasına gitmez.
 //   Onay → "YAZILDI" damgası; kapanınca kayar gider. Sonuç (yalnız iddiaya giren): fiş 3 sn geri gelir, "KAZANDI"/"KAYBETTİ" damgası.
 using Fener.Core;
 using Fener.Gameplay;

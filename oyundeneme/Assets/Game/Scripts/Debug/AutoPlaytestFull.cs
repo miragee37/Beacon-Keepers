@@ -591,6 +591,9 @@ namespace Fener.DebugTools
                 // [M1] 20 dk beklememek için gece, posta gemisinin geçişine 75 sn kalaya hızlı sarılır (gemi konumu saate bağlı)
                 var pts = ShipManager.Instance.MailPassTimes;
                 if (pts.Count == 0) Fail("posta gemisi planı yok");
+                // [QA 0.15.1] sisli gecede (Gece 2) gemi sis düdüğü çalmadan geçemez (oyun kuralı): burada sarılırsa bot kuledeyken batar.
+                // Sisli gecede posta gemisi 11c2'de düdük başında karşılanır.
+                else if (FogManager.IsFoggy) Step("8c host: SİSLİ GECE — posta gemisi hızlı sarılmadı, 11c2'de sis düdüğüyle karşılanacak");
                 else
                 {
                     float target = pts[0] - 75f;
@@ -633,10 +636,7 @@ namespace Fener.DebugTools
             yield return StormColdTest(); // [M4] fırtına + soğuk barı (AutoPlaytestStorm.cs)
 
             // ---- şafak → sonuç → kulübe
-            Step("11d host: posta gemisinin geçişi bekleniyor");
-            yield return WaitFor(() => nm.Mail == MailState.Passed || nm.Mail == MailState.Crashed, 180f);
-            if (nm.Mail == MailState.Passed) Ok($"POSTA GEMİSİ geçti (kazanç {nm.NightEarnings})");
-            else Fail("posta gemisi geçmedi: " + nm.Mail);
+            yield return RemainingMailShipsTest(); // [QA 0.15.1] çok gemili gece (Gece 3 / final): kalan gemiler sırayla (AutoPlaytestFog.cs)
             if (m_IdleLosses == 0) Ok("DOKUNULMAMIŞ eşyalarda değer kaybı yok (gece boyunca)"); else Fail($"dokunulmamış eşyalarda {m_IdleLosses} değer kaybı");
             Step("12 host: şafak");
             if (m_FastNight) { nm.DebugSetElapsedServer(nm.NightDuration - 6f); Log("test: -autotest-fastnight → gece sonuna atlandı"); }
@@ -889,6 +889,17 @@ namespace Fener.DebugTools
             Vector3 stand = w + (host ? new Vector3(-1.3f, 0f, -1.3f) : new Vector3(1.3f, 0f, 1.3f));
             yield return Go(stand, 0.4f, 70f, true, "kuyuya");
             if (Vector3.Distance(FenerUtil.Flat(Me.transform.position), FenerUtil.Flat(stand)) > 1.2f) yield return WalkTo(stand, 0.4f, 8f, false, "kuyuya (düz)");
+            // [QA 0.15.1] telgraf olay yönetmeninden erken (host istasyon/mancınık/bodrum adımlarındayken) gelebilir: istemci kuyuya
+            // ~60 sn önce varıp 50 sn'lik çevirme süresini tek başına tüketiyordu. İki el gerekir → ortak kuyunun başına gelene dek bekle.
+            yield return WaitFor(() => { var o = OtherPlayer(); return o != null && !o.IsGhost && Vector3.Distance(FenerUtil.Flat(o.transform.position), FenerUtil.Flat(w)) < 3.5f; }, 180f);
+            { var o = OtherPlayer(); Log($"çıkrık: ortak kuyuda {(o != null && Vector3.Distance(FenerUtil.Flat(o.transform.position), FenerUtil.Flat(w)) < 3.5f)}"); }
+            if (TelegramStatusOf(uid) != TelegramStatus.Active)
+            {
+                // beklerken süresi dolduysa (doğal telgraf) host yenisini yayınlar; iki taraf da yeni uid'e geçer
+                if (host && !FindActiveTelegram(TelegramType.WellBucket, out _)) Log("test: Kuyu Kovası telgrafı süresi doldu → yeniden yayınlandı " + td.IssueServer(TelegramType.WellBucket));
+                yield return WaitFor(() => FindActiveTelegram(TelegramType.WellBucket, out _), 10f);
+                if (FindActiveTelegram(TelegramType.WellBucket, out var tel2)) uid = tel2.uid;
+            }
             for (int i = 0; i < 10; i++) { Look(w + Vector3.up * 1.2f); yield return null; }
             Log($"çıkrık ipucu: '{Me.Interactor.CurrentPrompt}'");
             yield return HoldE(w + Vector3.up * 1.2f, () => TelegramStatusOf(uid) != TelegramStatus.Active, 50f);
@@ -1208,7 +1219,7 @@ namespace Fener.DebugTools
             }
 
             Step("7 istemci: şafak / sonuç bekleniyor");
-            yield return WaitFor(() => nm.Phase == GamePhase.Results || nm.Phase == GamePhase.GameOver, m_FastNight ? 320f : 700f); // [POSTA] host posta gemisini de bekler
+            yield return WaitFor(() => nm.Phase == GamePhase.Results || nm.Phase == GamePhase.GameOver, m_FastNight ? 600f : 900f); // [POSTA] host posta gemilerini de bekler ([QA 0.15.1] final: 3 gemi + düdük/fırtına adımları)
             if (nm.Phase == GamePhase.Results)
             {
                 yield return new WaitForSeconds(2.5f);

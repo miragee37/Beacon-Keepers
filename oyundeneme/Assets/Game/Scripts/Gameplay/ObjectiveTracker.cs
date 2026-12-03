@@ -128,7 +128,8 @@ namespace Fener.Gameplay
                 }
 
             int ghosts = PlayerLife.GhostCount;
-            if (ghost)
+            if (ghost && nm.FaintPending) Add("ghost_self", Loc.T("obj.faintSelf"), ObjectiveUrgency.Warning); // [v0.15.1]
+            else if (ghost)
                 Add("ghost_self", Loc.T("obj.ghostSelf"), ObjectiveUrgency.Warning, ReviveBell.Instance != null ? ReviveBell.Instance.transform.position : lampPos);
             else if (ghosts > 0)
             {
