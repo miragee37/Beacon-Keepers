@@ -1,0 +1,42 @@
+# Unity üretilen klasörler
+oyundeneme/[Ll]ibrary/
+oyundeneme/[Tt]emp/
+oyundeneme/[Oo]bj/
+oyundeneme/[Ll]ogs/
+oyundeneme/[Uu]ser[Ss]ettings/
+oyundeneme/[Bb]uild/
+oyundeneme/[Bb]uilds/
+oyundeneme/MemoryCaptures/
+oyundeneme/*.csproj
+oyundeneme/*.sln
+oyundeneme/*.slnx
+oyundeneme/.vs/
+oyundeneme/.vscode/
+oyundeneme/.idea/
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+sysinfo.txt
+crashlytics-build.properties
+
+# Build çıktıları -> GitHub Releases'ta zip olarak
+/Build/
+/Build_Demo/
+/BeaconKeepers_*/
+/KeepItLit_*/
+/Oynanabilir_*/
+*.zip
+
+# Araç logları / test çıktıları
+tools/logs/
+*.log
+
+# Yerel ayarlar
+.claude/settings.local.json
+Thumbs.db
+desktop.ini
+.DS_Store

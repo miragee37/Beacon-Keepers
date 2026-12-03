@@ -1,0 +1,32 @@
+M4 istasyon noktaları 2026-11-27 23:27
+GeneratorInstall (59.20, 3.00, -1.45) yaw 180; CableOut (57.65, 7.50, -2.00)
+LampPostInstall_1 (48.40, 5.16, -2.85) parent -1 armYaw -29 pipeDist 14,7 süsLambaya 37,3 m; kablo 9,2 m, zeminden en az 4,12 m
+LampPostInstall_2 (34.96, 5.75, -9.28) parent 0 armYaw -25 pipeDist 25,2 süsLambaya 30,8 m; kablo 14,9 m, zeminden en az 3,15 m
+LampPostInstall_3 (18.44, 5.17, -15.65) parent 1 armYaw -21 pipeDist 40,7 süsLambaya 14,1 m; kablo 17,7 m, zeminden en az 3,39 m
+LampPostInstall_4 (5.40, 4.73, -19.10) parent 2 armYaw -14 pipeDist 52,6 süsLambaya 4,8 m; kablo 13,5 m, zeminden en az 3,46 m
+LampPostInstall_5 (9.68, 6.52, -2.39) parent 3 armYaw -60 pipeDist 37,1 süsLambaya 12,8 m; kablo 17,5 m, zeminden en az 2,95 m
+LampPostInstall_6 (14.07, 6.10, 14.59) parent 4 armYaw 122 pipeDist 21,9 süsLambaya 5,2 m; kablo 16,9 m, zeminden en az 3,43 m
+LampPostInstall_7 (23.33, 7.38, 31.40) parent 5 armYaw 81 pipeDist 5,6 süsLambaya 5,6 m; kablo 19,3 m, zeminden en az 3,94 m
+LampPostInstall_8 (16.24, 9.72, 45.28) parent 6 armYaw 41 pipeDist 5,6 süsLambaya 4,1 m; kablo 15,8 m, zeminden en az 3,84 m
+LampPostInstall_9 (1.80, 12.00, 58.30) parent 7 armYaw 45 pipeDist 6,1 süsLambaya 15,4 m; kablo 19,6 m, zeminden en az 2,18 m
+LampPostInstall_10 (4.18, 4.78, -30.26) parent 3 armYaw -98 pipeDist 61,1 süsLambaya 8,5 m; kablo 11,0 m, zeminden en az 3,73 m
+LampPostInstall_11 (8.78, 4.92, -44.74) parent 9 armYaw -108 pipeDist 69,2 süsLambaya 9,8 m; kablo 15,2 m, zeminden en az 3,58 m
+LampPostInstall_12 (11.78, 4.11, -56.22) parent 10 armYaw -104 pipeDist 77,4 süsLambaya 5,2 m; kablo 11,9 m, zeminden en az 3,51 m
+LampPostInstall_13 (11.99, 1.64, -72.00) parent 11 armYaw -85 pipeDist 91,5 süsLambaya 10,8 m; kablo 16,0 m, zeminden en az 3,39 m
+Süs lambaları (6):(13,1,-61,3) (1,4,-38,3) (4,4,-14,4) (11,2,10,3) (28,1,28,5) (13,0,47,8)
+FlareRampInstall (-5.50, 7.69, -9.50) yaw 35
+Ray: 131 örnek, parça başı 26, uzunluk 82,7 m; ray-altı − zemin -0,07..0,10 m; en dik eğim %30; boruya en az 2,01 m; süs lambasına 2,12 m; yeni direğe 3,14 m
+  RailInstall_1 (39.76, 5.32, 7.82)
+  RailInstall_2 (23.98, 5.36, 12.36)
+  RailInstall_3 (24.44, 6.62, 24.98)
+  RailInstall_4 (24.24, 7.85, 40.63)
+  RailInstall_5 (13.12, 11.81, 52.58)
+RailBufferInstall (7.05, 12.00, 58.11) yaw -47,2
+SledRackInstall (52.80, 4.78, 18.20) yaw 4,7; SlideEnd (55.50, 1.94, 54.00)
+  kayma yolu zemini: 4,63 3,85 3,50 2,90 2,39 1,94
+FellTree_1 (-16.50, 2.35, -68.50) fallYaw 270 scale 1 kesim patikaya 18,3 m
+FellTree_2 (36.60, 5.92, -0.90) fallYaw 155 scale 1,05 FIRTINA (patikaya) patikaya 4,5 m
+FellTree_3 (6.90, 6.79, 6.60) fallYaw 120 scale 1 FIRTINA (patikaya) patikaya 4,5 m
+FellTree_4 (-0.27, 4.92, -39.42) fallYaw 72 scale 0,95 FIRTINA (patikaya) patikaya 4,5 m
+FellTree_5 (16.50, 2.49, -65.50) fallYaw 90 scale 0,9 kesim patikaya 6,4 m
+Hearth (3.75, 2.00, -68.70); Firebox (3.30, 2.55, -68.70); WarmCenter (2.45, 2.90, -68.70)

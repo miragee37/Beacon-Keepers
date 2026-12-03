@@ -1,0 +1,12 @@
+M3 istasyon noktaları 2026-11-27 12:54
+FogHornCrank / AutoHornInstall (-7.20, 12.00, 77.00) yaw -55,4
+GullHornInstall (-11.60, 12.05, 74.90) yaw -51,4
+OilerInstall (-2.13, 33.30, 69.01) yaw 65,0
+CraneInstall (-34.80, 11.96, 76.00) yaw -90; RopeTop (-41.98, 17.01, 76.00); Bottom (-42.00, 1.14, 76.00); RopeMin 3,45 RopeMax 14,14
+ZiplineInstall (35.50, 12.25, 71.45) yaw 114,9; Bottom (57.20, 0.98, 61.40); CableStart (36.18, 16.00, 71.13) CableEnd (56.93, 3.53, 61.53)
+  zipline: binicinin ayağı ile zemin arası en az 0,52 m (ayak = tutamak - 1.9 m)
+Slingshot (55.69, 1.40, 58.13) yaw -51,0; SlingLanding (34.12, 12.11, 75.61)
+Rockfall_1 (51.20, 3.31, -2.60) yaw 20 r 2,2
+Rockfall_2 (51.00, 3.24, 1.80) yaw -80 r 2,35 (değerli eşya)
+Rockfall_3 (51.20, 2.98, 6.30) yaw 250 r 2,4
+Cellar hatch (dünya) (2.00, 2.00, -68.65); floor (1.70, -1.00, -69.00)

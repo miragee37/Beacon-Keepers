@@ -1,0 +1,30 @@
+Fener WorldQA raporu 2026-11-26 13:22
+Rüzgârlı renderer: 1944, statik batch'li: 0 (0 olmalı)
+
+== Zemin teması (boşluk > 6 cm = havada; tüm köşeler havada ise UÇUYOR) ==
+UÇUYOR  Props/CabinInterior/ShopBoard  en az boşluk 0,82 m
+kenar havada  Props/Barn/HayBale  boşluk 0,50 m (eğim?)
+kenar havada  Props/Fences/Fence_Segment  boşluk 0,44 m (eğim?)
+kenar havada  Props/Fences/Fence_Segment  boşluk 0,44 m (eğim?)
+kenar havada  Props/Fences/Fence_Segment  boşluk 1,08 m (eğim?)
+kenar havada  Nature/Misc/Log_Fallen  boşluk 0,26 m (eğim?)
+(157 nesne, 6 uyarı)
+
+== İç içe geçme (AABB kesişimi > %25) ==
+Props/CabinInterior/Table  <->  Props/CabinInterior/Logbook  %78
+Props/Graveyard/Gravestone_B  <->  Props/Graveyard/DeadTree_A  %100
+Props/Wreck/Shipwreck  <->  Props/Wreck/Anchor  %100
+(96 nesne, 3 çift)
+
+== Oturma yerleri ==
+Props/Dock/Bench/Seat_1  h=0,48 back=0,02 fwd=0,34 feet=0,19
+Props/Misc/Bench/Seat_0  h=0,48 back=0,02 fwd=0,34 feet=0,19
+Props/Dock/Bench/Seat_0  h=0,48 back=0,02 fwd=0,34 feet=0,19
+Props/Misc/Bench/Seat_1  h=0,48 back=0,02 fwd=0,34 feet=0,19
+Props/CabinInterior/Chair/Seat_0  h=0,50 back=0,02 fwd=0,34 feet=0,17
+Props/CabinInterior/Chair/Seat_0  h=0,50 back=0,02 fwd=0,34 feet=0,17
+Props/CabinInterior/Chair/Seat_0  h=0,50 back=0,02 fwd=0,34 feet=0,17
+Props/Lighthouse/Bench/Seat_1  h=0,48 back=0,02 fwd=0,34 feet=0,19
+Props/Lighthouse/Bench/Seat_0  h=0,48 back=0,02 fwd=0,34 feet=0,19
+HandCart/Seats/Seat_0  h=0,02 back=0,00 fwd=0,28 feet=0,02
+HandCart/Seats/Seat_1  h=0,02 back=0,00 fwd=0,28 feet=0,02
