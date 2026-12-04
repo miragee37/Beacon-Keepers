@@ -333,6 +333,10 @@ MonoBehaviour:
     asset: {fileID: 4300000, guid: b706a01b4cd11a64d92160a686e10ba4, type: 2}
   - key: Crane_Bottom
     asset: {fileID: 4300000, guid: 6e1523d4bddb2114cb17eb2a9452674f, type: 2}
+  - key: Crane_SlewWheel
+    asset: {fileID: 4300000, guid: cf251961df1a4fa4ca3c6b8cad8977d4, type: 2}
+  - key: Crane_LandDeck
+    asset: {fileID: 4300000, guid: 8c575b8e810bf6d4c96737af5edf391f, type: 2}
   - key: CraneMark
     asset: {fileID: 4300000, guid: 6e66573d7a17c7246a3ace08e8d760b4, type: 2}
   - key: Zip_Top

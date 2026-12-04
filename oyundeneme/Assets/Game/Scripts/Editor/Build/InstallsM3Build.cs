@@ -107,11 +107,12 @@ namespace Fener.EditorTools.Build
             var rope = vis.Find("Installed/Rope"); var hook = vis.Find("Installed/Hook"); var winch = vis.Find("Installed/Winch");
             var bottom = vis.Find("Installed/BottomPlatform"); var bell = vis.Find("Installed/BottomPlatform/SignalBell");
             var top = vis.Find("Installed/TopLoadPoint"); var sign = vis.Find("Empty/SignText");
-            if (!Need("CraneInstall", empty, installed, mast, boom, rope, hook, winch, bottom, bell)) return;
+            var slewWheel = vis.Find("Installed/Mast/SlewWheel"); var landDeck = vis.Find("Installed/LandDeck"); // [0.15.2]
+            if (!Need("CraneInstall", empty, installed, mast, boom, rope, hook, winch, bottom, bell, slewWheel, landDeck)) return;
             installed.gameObject.SetActive(true);
-            Off(mast); Off(boom); Off(rope); Off(hook); Off(winch); Off(bottom);
+            Off(mast); Off(boom); Off(rope); Off(hook); Off(winch); Off(bottom); Off(landDeck);
             Vector3 wp = installed.InverseTransformPoint(winch.position);
-            var mp = Point(site.transform, "MastPoint", StationPart.CraneMast, mast, empty, sign, null, new Vector3(0f, 0.6f, 0f), new Vector3(2.6f, 1.2f, 2.6f), bottom);
+            var mp = Point(site.transform, "MastPoint", StationPart.CraneMast, mast, empty, sign, null, new Vector3(0f, 0.6f, 0f), new Vector3(2.6f, 1.2f, 2.6f), bottom, landDeck);
             var bp = Point(site.transform, "BoomPoint", StationPart.CraneBoom, boom, null, null, mp, new Vector3(0f, 2.6f, 0f), new Vector3(2.4f, 5.2f, 2.0f), rope, hook);
             var wpp = Point(site.transform, "WinchPoint", StationPart.CraneWinch, winch, null, null, mp, new Vector3(0f, wp.y, wp.z - 0.1f), new Vector3(1.9f, 1.4f, 1.15f));
             Set(inst, "points", new[] { mp, bp, wpp });
@@ -120,6 +121,7 @@ namespace Fener.EditorTools.Build
             Set(crane, "installation", inst);
             Set(crane, "rope", rope); Set(crane, "hook", hook); Set(crane, "drum", winch); Set(crane, "pulley", pulley);
             Set(crane, "bell", bell); Set(crane, "topPoint", top);
+            Set(crane, "boom", boom); Set(crane, "slewWheel", slewWheel); // [0.15.2] döndürme
             var ctl = new List<Collider>();
             void Ctl(string n, Vector3 c, Vector3 s, CraneControl.Role r)
             {
@@ -132,6 +134,10 @@ namespace Fener.EditorTools.Build
             Ctl("WinchRaise", wp + new Vector3(0.45f, 0f, 0f), new Vector3(0.9f, 1.4f, 1.3f), CraneControl.Role.Raise);
             Ctl("WinchLower", wp + new Vector3(-0.45f, 0f, 0f), new Vector3(0.9f, 1.4f, 1.3f), CraneControl.Role.Lower);
             Ctl("SignalBell", installed.InverseTransformPoint(bell.position), new Vector3(0.7f, 0.9f, 0.7f), CraneControl.Role.Bell);
+            // [0.15.2] döndürme çarkı: sağ yarı = bomu karaya (+açı), sol yarı = kumsala
+            Vector3 sw = installed.InverseTransformPoint(slewWheel.position);
+            Ctl("SlewLand", sw + new Vector3(0.36f, 0f, -0.05f), new Vector3(0.72f, 1.4f, 0.7f), CraneControl.Role.SlewLand);
+            Ctl("SlewSea", sw + new Vector3(-0.36f, 0f, -0.05f), new Vector3(0.72f, 1.4f, 0.7f), CraneControl.Role.SlewSea);
             Set(crane, "controlColliders", ctl.ToArray());
         }
 

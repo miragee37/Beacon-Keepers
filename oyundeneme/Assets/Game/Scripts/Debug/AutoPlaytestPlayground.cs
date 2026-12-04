@@ -173,6 +173,23 @@ namespace Fener.DebugTools
             yield return HoldE(aim, () => crane.RopeLength < r0 - 2.5f, 7f);
             if (crane.RopeLength < r0 - 1f) Ok($"VİNÇ: sepet kalktı {r0:F1} → {crane.RopeLength:F1} m (ipucu '{pc}')");
             else Fail($"VİNÇ: sepet kalkmadı {r0:F1} → {crane.RopeLength:F1} (ipucu '{pc}')");
+
+            // [0.15.2] döndürme: sepet en üstte → çarkın sağ yarısı [E basılı tut] → bom karaya döner (yalnız sunucu; halatı kısayoldan üste alır)
+            if (!Unity.Netcode.NetworkManager.Singleton.IsServer) yield break;
+            crane.DebugSetRopeServer(TowerCrane.RopeMin);
+            yield return WaitFor(() => crane.CanSlew, 2f);
+            Vector3 wheel = crane.SlewWheelPos;
+            Vector3 wStand = wheel + right * 0.36f - fwd * 1.2f; wStand = IslandAnchors.Ground(wStand.x, wStand.z) + Vector3.up * 0.1f;
+            TeleportMe(wStand, wheel);
+            yield return new WaitForSeconds(1.0f);
+            float a0 = crane.SlewAngle;
+            Vector3 wAim = wheel + right * 0.36f;
+            for (int i = 0; i < 10; i++) { Look(wAim); yield return null; }
+            string sp = Me.Interactor.CurrentPrompt;
+            yield return HoldE(wAim, () => Mathf.Abs(crane.SlewAngle - a0) > 20f, 6f);
+            if (Mathf.Abs(crane.SlewAngle - a0) > 5f) Ok($"VİNÇ: bom döndü {a0:F0}° → {crane.SlewAngle:F0}° (ipucu '{sp}')");
+            else Fail($"VİNÇ: bom dönmedi {a0:F0}° → {crane.SlewAngle:F0}° (ipucu '{sp}', CanSlew {crane.CanSlew})");
+            crane.DebugSetSlewServer(0f); crane.DebugSetRopeServer(TowerCrane.RopeMax); // geri al: kumsal
         }
 
         IEnumerator PgRailCart()

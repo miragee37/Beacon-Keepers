@@ -93,7 +93,10 @@ namespace Fener.Items
 
         void HandleHolderChanged(ulong prev, ulong cur)
         {
+            // [v0.15.2 JUICE] yerden alınca oyuncuya uçan kopya (alet ele/kemere geçmeden, eski konumundan); bırakınca "tok" iniş
+            if (prev == NoHolder && cur != NoHolder) Fener.Visual.ItemJuice.PocketFly(this, cur);
             ApplyHeldState();
+            if (cur == NoHolder) Fener.Visual.ItemJuice.TrackRelease(this);
             OnHolderChanged?.Invoke();
             var a = PlayerController.Get(prev); if (a != null && a.Inventory != null) a.Inventory.NotifyChanged();
             var b = PlayerController.Get(cur); if (b != null && b.Inventory != null) b.Inventory.NotifyChanged();
@@ -121,7 +124,7 @@ namespace Fener.Items
         protected virtual void LateUpdate()
         {
             if (!IsSpawned) return;
-            if (!IsHeld) { m_OrphanTime = 0f; return; }
+            if (!IsHeld) { m_OrphanTime = 0f; m_EquipWasShown = false; return; }
             var holder = Holder;
             if (holder == null || holder.Inventory == null)
             {
@@ -138,7 +141,28 @@ namespace Fener.Items
             SetVisible(visible);
             if (anchor == null) return;
             GetHeldPose(anchor, holder, onBelt, out Vector3 pos, out Quaternion rot);
+            if (holder.IsOwner) ApplyEquipJuice(anchor, visible && !onBelt, ref pos, ref rot);
             transform.SetPositionAndRotation(pos, rot);
+        }
+
+        // [v0.15.2 JUICE] Alete geçince/alınca elde "pop": aşağıdan eğik gelir, hafifçe taşıp yerine oturur (yalnız sahip, yalnız poz;
+        // ölçeğe dokunulmaz — ağ nesnesi).
+        const float EquipTime = 0.3f;
+        float m_EquipT = 1f;
+        bool m_EquipWasShown;
+
+        void ApplyEquipJuice(Transform anchor, bool shown, ref Vector3 pos, ref Quaternion rot)
+        {
+            if (shown && !m_EquipWasShown) m_EquipT = 0f;
+            m_EquipWasShown = shown;
+            if (!shown || m_EquipT >= 1f) return;
+            m_EquipT = Mathf.Min(1f, m_EquipT + Time.deltaTime / EquipTime);
+            const float c1 = 1.7f, c3 = c1 + 1f;
+            float u = m_EquipT - 1f;
+            float e = 1f + c3 * u * u * u + c1 * u * u; // ease-out-back
+            float k = 1f - e;
+            pos -= anchor.up * (0.2f * k) + anchor.forward * (0.05f * k);
+            rot = Quaternion.AngleAxis(-30f * k, anchor.right) * Quaternion.AngleAxis(12f * k, anchor.forward) * rot;
         }
 
         /// <summary>Eldeyken/kemerdeyken poz. Alt sınıflar (ör. fener: bakış yönüne nişan) değiştirebilir.</summary>

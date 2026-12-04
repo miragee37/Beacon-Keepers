@@ -32,6 +32,7 @@ namespace Fener.Core
             FillM6Finale(); // [M6 kod] LocTableFinale.cs (Büyük Final; sezon 5 gece metinleri) — EN SONDA (dört gece metinlerini ezer)
             FillFaint(); // [v0.15.1] LocTableFaint.cs (solo ölüm → kulübede otomatik diriliş; yeni anahtarlar, ezmez)
             FillSeasonSave(); // [v0.15.1] LocTableSeason.cs (sezon kaydı / checkpoint; yeni anahtarlar, ezmez)
+            FillJuiceWorld(); // [v0.15.2 JUICE] LocTableJuiceWorld.cs (kamera sarsıntısı ayarı; yeni anahtarlar, ezmez)
         }
 
         // ================================================================== [M2] istasyon kurulumları + boru hattı + büyük depo

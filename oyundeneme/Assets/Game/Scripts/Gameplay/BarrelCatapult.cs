@@ -216,6 +216,30 @@ namespace Fener.Gameplay
             return 0f;
         }
 
+        float m_SettleT = -1f;
+
+        /// <summary>[v0.15.2 JUICE] Kol esnemesi (derece): atış başında geri gerilme (anticipation), tepede ileri taşma + sönümlü salınım,
+        /// dinlenmeye dönünce küçük geri sekme. Yalnız görsel; bırakma anında 0.</summary>
+        float ArmJuice()
+        {
+            float j = 0f;
+            if (m_AnimT >= 0f)
+            {
+                if (m_AnimT < swingTime)
+                {
+                    float u = m_AnimT / Mathf.Max(0.01f, swingTime);
+                    if (u < 0.45f) j -= 9f * Mathf.Sin(Mathf.PI * u / 0.45f);
+                }
+                else
+                {
+                    float tau = m_AnimT - swingTime;
+                    j += 12f * Mathf.Exp(-4.5f * tau) * Mathf.Sin(tau * 17f);
+                }
+            }
+            if (m_SettleT >= 0f) j -= 6f * Mathf.Exp(-5f * m_SettleT) * Mathf.Sin(m_SettleT * 18f);
+            return j;
+        }
+
         void Update()
         {
             float dt = Time.deltaTime;
@@ -244,9 +268,12 @@ namespace Fener.Gameplay
                         if (d < 14f) me.Look.AddShake(Mathf.Lerp(0.45f, 0.12f, d / 14f));
                     }
                 }
-                if (prev < swingTime + holdTop + returnTime && m_AnimT >= swingTime + holdTop + returnTime) m_AnimT = -1f;
+                if (prev < swingTime + holdTop + returnTime && m_AnimT >= swingTime + holdTop + returnTime) { m_AnimT = -1f; m_SettleT = 0f; }
             }
-            if (arm != null) arm.localRotation = m_ArmRest * Quaternion.Euler(ang, 0f, 0f);
+            if (m_SettleT >= 0f) { m_SettleT += dt; if (m_SettleT > 1.2f) m_SettleT = -1f; }
+            // [v0.15.2 JUICE] görsel kol açısı = mantık açısı + esneme. Mantık (bırakma açısı, sunucu ServerUpdate) "ang" ile aynen çalışır;
+            // esneme bırakma anında (u≈0.9) sıfırdır → atış noktası/balistik değişmez.
+            if (arm != null) arm.localRotation = m_ArmRest * Quaternion.Euler(ang + ArmJuice(), 0f, 0f);
             // [M2] yerel oyuncuya sepet/uçuş bileşeni (sahipte çalışır)
             if (IsSpawned) CatapultRider.Ensure(PlayerController.Local);
 

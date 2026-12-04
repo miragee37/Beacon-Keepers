@@ -72,6 +72,8 @@ namespace Fener.Gameplay
             if (m_Inited) return;
             m_Inited = true;
             if (pouch != null) m_PouchRest = pouch.localPosition;
+            // [v0.15.2 JUICE] makara görseli kalkış/duruşta sönümlü sallanır (yalnız görsel kopya; Grip çapaları ve binici mantığı değişmez)
+            Fener.Visual.PendulumSway.Attach(trolley, 7f, 0.75f, 0.14f, 1.6f);
         }
 
         public override void OnNetworkSpawn()
@@ -459,8 +461,9 @@ namespace Fener.Gameplay
             if (pouch != null)
             {
                 pouch.localPosition = m_PouchRest + new Vector3(0f, -0.35f, -1.25f) * m_ShownPull;
-                foreach (var (band, tip, side) in new[] { (bandL, tipL, -1f), (bandR, tipR, 1f) })
+                for (int bi = 0; bi < 2; bi++) // [v0.15.2] kare başı dizi ayırma yok
                 {
+                    var band = bi == 0 ? bandL : bandR; var tip = bi == 0 ? tipL : tipR; float side = bi == 0 ? -1f : 1f;
                     if (band == null) continue;
                     Vector3 to = pouch.localPosition + new Vector3(side * 0.32f, 0.06f, 0f) - tip;
                     if (to.sqrMagnitude < 1e-4f) continue;

@@ -35,6 +35,7 @@ namespace Fener.UI
         public InkToggle headBob;
         [Tooltip("[POLISH] İpuçları (ilk gece rehberi)")] public InkToggle hints;
         [Tooltip("[POLISH] Hedef işaretleri")] public InkToggle destMarkers;
+        [Tooltip("[v0.15.2 JUICE] Kamera sarsıntısı (GameSettings.CameraShake: açık = 1, kapalı = 0)")] public InkToggle cameraShake;
         [Tooltip("[EĞİTİM] Yeni koşuda kulübe eğitimini göster (PlayerPrefs)")] public InkToggle tutorialAuto;
         [Tooltip("[EĞİTİM] Menüde: eğitimi tekrar oyna (tek başına vardiya açar); oyunda kaptan: kulübede yeniden başlat / sürerken atla")] public BrassButton tutorialButton;
         [Header("Ses")]
@@ -74,6 +75,7 @@ namespace Fener.UI
             if (headBob != null) headBob.OnChanged += v => { if (!m_Loading) GameSettings.HeadBob = v; };
             if (hints != null) hints.OnChanged += v => { if (!m_Loading) GameSettings.Hints = v; };
             if (destMarkers != null) destMarkers.OnChanged += v => { if (!m_Loading) GameSettings.DestMarkers = v; };
+            if (cameraShake != null) cameraShake.OnChanged += v => { if (!m_Loading) GameSettings.CameraShake = v ? 1f : 0f; };
             if (tutorialAuto != null) tutorialAuto.OnChanged += v => { if (!m_Loading) Fener.Gameplay.CabinTutorial.AutoEnabled = v; };
             if (tutorialButton != null) tutorialButton.AddListener(TutorialButton);
             if (language != null) language.OnChanged += i => { if (!m_Loading) Loc.Language = i == 1 ? GameLanguage.English : GameLanguage.Turkish; };
@@ -164,6 +166,7 @@ namespace Fener.UI
                 if (headBob != null) headBob.SetOn(GameSettings.HeadBob);
                 if (hints != null) hints.SetOn(GameSettings.Hints);
                 if (destMarkers != null) destMarkers.SetOn(GameSettings.DestMarkers);
+                if (cameraShake != null) cameraShake.SetOn(GameSettings.CameraShake > 0.01f);
                 if (tutorialAuto != null) tutorialAuto.SetOn(Fener.Gameplay.CabinTutorial.AutoEnabled);
                 if (language != null) language.SetOptions(new[] { UIStrings.LangTurkish, UIStrings.LangEnglish }, Loc.IsTurkish ? 0 : 1);
                 if (master != null) master.Value = AudioManager.MasterVolume;

@@ -825,6 +825,48 @@ namespace Fener.DebugTools
             yield return Shot("cart_two");
             yield return WaitFor(() => cart.PusherCount == 0, 6f); // istemci bırakır, host da bırakır
             if (cart.PusherOf(0) == Me.OwnerClientId) { for (int i = 0; i < 8; i++) { Look(cart.transform.TransformPoint(new Vector3(-0.4f, 0.8f, -1.45f))); yield return null; } yield return Tap(Key.E); }
+            yield return CartBarrelPlaceTest(cart, gp);
+        }
+
+        /// <summary>[v0.15.2] "varili arabaya E ile koy → araba ve varil fırladı" regresyonu: sunucuda varil tutulur, PlaceAssist ile
+        /// kasaya yerleştirilir; 2 sn boyunca araba/varil hızı düşük kalmalı, araba devrilmemeli, varil kasada kalmalı.</summary>
+        IEnumerator CartBarrelPlaceTest(HandCart cart, GameplayPrefabs gp)
+        {
+            Step("7d2 host: varil [E] ile yük arabasına yerleştirilir (fırlama regresyonu)");
+            if (cart == null || !cart.IsSpawned || gp == null || gp.fuelBarrel == null) { Fail("varil-araba testi kurulamadı"); yield break; }
+            if (cart.IsTipped) { cart.RightServer(); yield return new WaitForSeconds(0.5f); }
+            if (Me.Carry.IsCarrying) Me.Carry.ReleaseServer(Vector3.zero);
+            // host'u arabanın yanına al, varili önüne doğur ve tut
+            Vector3 side = cart.transform.TransformPoint(new Vector3(-1.6f, 0f, 0.05f));
+            yield return WalkTo(side, 0.4f, 8f, false, "arabanın yanı (varil)");
+            Vector3 toCart = FenerUtil.Flat(cart.transform.position - Me.transform.position);
+            if (toCart.sqrMagnitude < 0.01f) toCart = Vector3.forward;
+            Me.Look.SetYaw(Mathf.Atan2(toCart.x, toCart.z) * Mathf.Rad2Deg);
+            var bno = SpawnDirector.SpawnNetworkPrefab(gp.fuelBarrel, Me.transform.position + toCart.normalized * 0.9f + Vector3.up * 0.6f, Quaternion.identity);
+            var barrel = bno != null ? bno.GetComponent<Grabbable>() : null;
+            if (barrel == null) { Fail("varil-araba testi: varil doğurulamadı"); yield break; }
+            yield return new WaitForSeconds(0.4f);
+            if (!Me.Carry.GrabServer(barrel)) { Fail("varil-araba testi: varil tutulamadı"); bno.Despawn(true); yield break; }
+            yield return new WaitForSeconds(0.6f);
+            bool placed = PlaceAssist.ExecuteServer(Me, barrel, PlaceKind.HandCart, cart.NetworkObject);
+            if (!placed) { Fail($"varil-araba testi: PlaceAssist reddetti (mesafe {FenerUtil.Flat(cart.transform.position - Me.transform.position).magnitude:F1} m)"); if (Me.Carry.IsCarrying) Me.Carry.ReleaseServer(Vector3.zero); if (bno.IsSpawned) bno.Despawn(true); yield break; }
+            float maxCart = 0f, maxBarrel = 0f, maxAng = 0f; bool tipped = false;
+            for (float t = 0f; t < 2.4f; t += Time.fixedDeltaTime)
+            {
+                yield return new WaitForFixedUpdate();
+                if (cart == null || barrel == null) break;
+                maxCart = Mathf.Max(maxCart, cart.Body.linearVelocity.magnitude);
+                maxAng = Mathf.Max(maxAng, cart.Body.angularVelocity.magnitude);
+                if (!barrel.IsBeingPlaced && !barrel.Body.isKinematic) maxBarrel = Mathf.Max(maxBarrel, (barrel.Body.linearVelocity - cart.Body.linearVelocity).magnitude);
+                tipped |= cart.IsTipped;
+            }
+            Vector3 l = cart != null && barrel != null ? cart.transform.InverseTransformPoint(barrel.Body.worldCenterOfMass) : Vector3.one * 99f;
+            bool inBed = Mathf.Abs(l.x) < 0.65f && Mathf.Abs(l.z) < 0.85f && l.y > 0.4f && l.y < 2f;
+            Log($"varil-araba: araba en çok {maxCart:F2} m/sn, açısal {maxAng:F2} rad/sn, varil (arabaya göre) {maxBarrel:F2} m/sn, devrik={tipped}, varil yerel {l}");
+            yield return Shot("cart_barrel");
+            if (!tipped && maxCart < 2.5f && maxBarrel < 3f && maxAng < 3f && inBed) Ok($"VARİL ARABAYA YERLEŞTİ: fırlama yok (araba ≤{maxCart:F1} m/sn, varil ≤{maxBarrel:F1} m/sn)");
+            else Fail($"varil arabaya konunca fırladı/devrildi: araba {maxCart:F1} m/sn, açısal {maxAng:F1}, varil {maxBarrel:F1} m/sn, devrik={tipped}, kasada={inBed}");
+            if (barrel != null && barrel.IsSpawned) bno.Despawn(true);
         }
 
         IEnumerator CartTestClient()

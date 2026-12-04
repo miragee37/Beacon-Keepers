@@ -514,6 +514,15 @@ namespace Fener.EditorTools.Art
             }
             // halat: tambur üstü → direk tepesi makarası
             m.Color = Pal.Rope; m.Rod(wp + new Vector3(0, 0.24f, 0.0f), new Vector3(0, H + 0.14f, -0.32f), 0.018f, 5);
+            // [0.15.2] döndürme çarkı direği (çark ayrı "SlewWheel"; direğin sol-önü)
+            {
+                Vector3 swp = StationAnchors.CraneSlewWheelLocal;
+                float gs = StationGen.GroundLocal(root, yaw, new Vector2(swp.x, swp.z + 0.12f));
+                m.Color = GenUtil.Vary(m, Pal.WoodDark, 0.05f);
+                m.Plank(new Vector3(swp.x, gs - 0.1f, swp.z + 0.12f), new Vector3(swp.x, swp.y + 0.12f, swp.z + 0.12f), 0.16f, 0.16f, Vector3.forward, 0.01f);
+                m.Color = Pal.WoodDeep; m.BevelBox(new Vector3(swp.x, gs + 0.06f, swp.z + 0.12f), new Vector3(0.42f, 0.14f, 0.42f), 0.02f);
+                m.SetSlot("Metal"); m.Color = Pal.Iron; m.Rod(new Vector3(swp.x, swp.y, swp.z + 0.2f), new Vector3(swp.x, swp.y, swp.z - 0.06f), 0.03f, 8); m.SetSlot("Main");
+            }
             // ip korkuluk: direkten uçurum kenarına (kenarda durma uyarısı)
             Vector3 k0 = StationGen.Stake(m, root, yaw, new Vector2(-1.1f, 1.15f), 0.85f, 0.07f, true), k1 = StationGen.Stake(m, root, yaw, new Vector2(1.1f, 1.15f), 0.85f, 0.07f, true);
             StationGen.SaggyRope(m, k0 + Vector3.down * 0.1f, k1 + Vector3.down * 0.1f, 0.12f, 0.016f);
@@ -534,7 +543,8 @@ namespace Fener.EditorTools.Art
             foreach (int s in new[] { -1, 1 }) bm.Box(new Vector3(s * 0.08f, CranePulleyLocal.y + 0.04f, R), new Vector3(0.02f, 0.36f, 0.42f)); // uç makara yanakları
             bm.Color = Pal.Iron; bm.Rod(new Vector3(-0.1f, CranePulleyLocal.y, R), new Vector3(0.1f, CranePulleyLocal.y, R), 0.02f, 6);
             bm.SetSlot("Main");
-            bm.Color = Pal.Rope; bm.Rod(new Vector3(0, 0.12f, -0.32f), new Vector3(0, CranePulleyLocal.y + 0.18f, R - 0.02f), 0.016f, 5); // halat bom altında
+            bm.Color = Pal.Rope; bm.Rod(new Vector3(0, 0.12f, -0.05f), new Vector3(0, CranePulleyLocal.y + 0.18f, R - 0.02f), 0.016f, 5); // halat bom altında ([0.15.2] direk ekseninden: bom dönünce kopuk görünmesin)
+            bm.SetSlot("Metal"); bm.Color = Pal.Iron; bm.Torus(new Vector3(0, 0.02f, 0), 0.36f, 0.035f, 16, 4); bm.SetSlot("Main"); // döner tabla bileziği
             bm.Color = Pal.ClothRed; bm.Box(new Vector3(0, 0.7f, R - 0.1f), new Vector3(0.02f, 0.3f, 0.22f)); // uçta kırmızı bez
             SaveP(bm, "Crane_Boom");
 
@@ -610,6 +620,30 @@ namespace Fener.EditorTools.Art
             // kum torbaları
             for (int i = 0; i < 3; i++) { bt.Color = GenUtil.Vary(bt, Pal.Mix(Pal.Sand, Pal.Rope, 0.4f), 0.05f); bt.Icosphere(new Vector3(-1.45f, 0.12f, -0.6f + i * 0.5f), new Vector3(0.22f, 0.13f, 0.2f), 1); }
             SaveP(bt, "Crane_Bottom");
+
+            // ---- [0.15.2] döndürme çarkı (pivot = aks; yerel Z ekseninde döner, yüzü -Z = operatöre bakar)
+            var sw = new MeshBuilder(3049) { Jitter = 0.02f };
+            sw.Push(); sw.Rotate(90f, 0, 0);
+            sw.Color = Pal.WoodDark; sw.Torus(Vector3.zero, 0.42f, 0.04f, 18, 4);
+            sw.SetSlot("Metal"); sw.Color = Pal.Iron; sw.Cylinder(new Vector3(0, -0.06f, 0), 0.08f, 0.08f, 0.12f, 10); sw.SetSlot("Main");
+            sw.Pop();
+            for (int i = 0; i < 6; i++)
+            {
+                float a = i * 60f * Mathf.Deg2Rad; Vector3 d = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f);
+                sw.Color = GenUtil.Vary(sw, Pal.Wood, 0.05f); sw.Rod(d * 0.07f, d * 0.42f, 0.022f, 5);
+                sw.Color = Pal.ClothRed; sw.Rod(d * 0.45f, d * 0.62f, 0.03f, 6); // tutamaklar
+            }
+            SaveP(sw, "Crane_SlewWheel");
+
+            // ---- [0.15.2] kara boşaltma iskelesi (alçak, düz; pivot zemin ortası; sepet buraya iner)
+            var ld = new MeshBuilder(3050) { Jitter = 0.04f };
+            float LD = StationAnchors.CraneLandDeckH;
+            foreach (int sx in new[] { -1, 1 }) foreach (int sz in new[] { -1, 1 }) { ld.Color = GenUtil.Vary(ld, Pal.WoodDark, 0.05f); ld.BevelBox(new Vector3(sx * 1.1f, LD * 0.5f - 0.25f, sz * 1.1f), new Vector3(0.16f, LD + 0.5f, 0.16f), 0.02f); }
+            for (int i = 0; i < 8; i++) { ld.Color = GenUtil.Vary(ld, i % 2 == 0 ? Pal.Wood : Pal.WoodLight, 0.05f); ld.BevelBox(new Vector3(0, LD - 0.025f, -1.2f + (i + 0.5f) * 0.3f), new Vector3(2.45f, 0.05f, 0.28f), 0.008f); }
+            foreach (int s in new[] { -1, 1 }) { ld.Color = Pal.WoodDark; ld.BevelBox(new Vector3(s * 1.1f, LD - 0.09f, 0), new Vector3(0.12f, 0.1f, 2.4f), 0.01f); }
+            ld.Color = Pal.Cream; // boyalı X (sepet buraya)
+            foreach (float r in new[] { 45f, -45f }) { ld.Push(); ld.Translate(0, LD + 0.004f, 0); ld.Rotate(0, r, 0); ld.Box(Vector3.zero, new Vector3(1.6f, 0.004f, 0.1f)); ld.Pop(); }
+            SaveP(ld, "Crane_LandDeck");
 
             // ---- boş kurulum noktası (üst: tebeşir + kazık + tabela; alt: kumda bayraklı kazık + tebeşir X)
             var e = new MeshBuilder(3048) { Jitter = 0.03f };
@@ -1253,6 +1287,10 @@ namespace Fener.EditorTools.Art
                 Bx(mast, new Vector3(0, H * 0.5f, 0), new Vector3(1.05f, H, 1.05f));
                 foreach (int s in new[] { -1, 1 }) Bx(mast, new Vector3(s * 1.05f, 0.25f, -0.55f), new Vector3(0.62f, 0.6f, 0.62f));
                 Bx(mast, new Vector3(0, CraneWinchPivot.y * 0.5f, CraneWinchPivot.z), new Vector3(1.15f, CraneWinchPivot.y + 0.1f, 0.9f));
+                // [0.15.2] döndürme çarkı direği + çark (direkle gelir; tetikler kurulum tamamken açılır)
+                Vector3 swl = StationAnchors.CraneSlewWheelLocal;
+                Bx(mast, new Vector3(swl.x, swl.y * 0.5f, swl.z + 0.12f), new Vector3(0.18f, swl.y + 0.2f, 0.18f));
+                Mc("Crane_SlewWheel", "SlewWheel", mast.transform, swl);
                 var boom = Mc("Crane_Boom", "Boom", inst.transform, CraneBoomPivot);
                 Mc("Crane_Pulley", "Pulley", boom.transform, CranePulleyLocal);
                 var rope = Mc("Crane_Rope", "Rope", inst.transform, StationAnchors.CraneRopeTopLocal, false);
@@ -1274,6 +1312,11 @@ namespace Fener.EditorTools.Art
                 Ch(bottom.transform, "LoadPoint", new Vector3(0, D + 0.05f, 0));
                 Ch(bottom.transform, "SignalBell", new Vector3(1.07f, 1.2f, -1.35f));
                 Ch(inst.transform, "TopLoadPoint", new Vector3(0, 0.1f, 1.0f));
+                // [0.15.2] kara boşaltma iskelesi (bom kara açısındayken sepet buraya iner)
+                var landDeck = Mc("Crane_LandDeck", "LandDeck", inst.transform, ToLocal(rp, yaw, StationAnchors.CraneLandPos));
+                float LD = StationAnchors.CraneLandDeckH;
+                Bx(landDeck, new Vector3(0, LD * 0.5f - 0.1f, 0), new Vector3(2.45f, LD + 0.2f, 2.45f));
+                Ch(landDeck.transform, "LoadPoint", new Vector3(0, LD + 0.05f, 0));
                 inst.SetActive(false);
                 ArtPrefabs.SaveEnv(root, props);
             }

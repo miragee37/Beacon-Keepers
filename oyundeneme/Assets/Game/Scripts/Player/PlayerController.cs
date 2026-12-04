@@ -214,6 +214,12 @@ namespace Fener.Player
         public bool ExternalControl { get; set; }
         /// <summary>Son düşüş yüksekliği (m), istatistik için.</summary>
         public float LastFallHeight { get; private set; }
+        /// <summary>[v0.15.2 JUICE] Adım uzunluğu (m; koşu/çömelme dahil) — ayak sesiyle aynı hesap.</summary>
+        public float CurrentStride => (IsSprinting ? strideSprint : strideWalk) * (IsCrouching ? 0.75f : 1f);
+        /// <summary>[v0.15.2 JUICE] Bir sonraki ayak sesine ilerleme (0 = ayak yere bastı … 1). Kafa sallanması bu ritme bağlı.</summary>
+        public float StepProgress01 => Mathf.Clamp01(m_StepAccum / Mathf.Max(0.1f, CurrentStride));
+        /// <summary>[v0.15.2 JUICE] Atılan adım sayısı (yerel sayaç; sol/sağ salınım yönü için).</summary>
+        public int StepCount { get; private set; }
 
         public event Action<bool> OnGhostChanged;
         public event Action OnCosmeticsChanged;
@@ -750,6 +756,7 @@ namespace Fener.Player
             if (IsCrouching) stride *= 0.75f;
             if (m_StepAccum < stride) return;
             m_StepAccum = 0f;
+            StepCount++;
             string id = GetSurfaceSound(GroundCollider);
             float vol = IsCrouching ? 0.25f : (IsSprinting ? 0.9f : 0.6f);
             if (IsOwner) vol *= 0.7f;

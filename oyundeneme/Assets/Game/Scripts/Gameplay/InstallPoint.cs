@@ -60,7 +60,77 @@ namespace Fener.Gameplay
         void HandleChanged(bool a, bool b)
         {
             ApplyVisuals();
+            bool played = b && !a && PlayInstallJuice();
             if (Owner != null) Owner.NotifyPointChanged(this, a, b);
+            // [v0.15.2 JUICE] son parça: küçük kutlama (konfeti + parıltı + çan). Sunucunun "lamp_on" sesi ve tostu ayrıca çalar.
+            if (played && Owner != null && Owner.IsComplete)
+            {
+                Vector3 c = Center + Vector3.up * 1.1f;
+                Fener.Visual.JuiceFx.Celebrate(c);
+                Sfx.Play("crane_bell", c, 0.7f, 1.35f);
+                Sfx.Play("flare_pop", c, 0.3f, 1.4f);
+            }
+        }
+
+        // ---------------------------------------------------------------- [v0.15.2 JUICE] takılma "pop"u (herkeste, yalnız görsel/ses)
+        // Parça kökü küçükten taşarak yerine oturur + kıvılcım/toz + klik. Toplu değişimde (sezon kaydı yükleme, test "hepsini kur")
+        // yalnız ilk nokta oynar. Geç katılan: NetworkVariable ilk değeri OnValueChanged tetiklemez → pop yok (doğru).
+        static float s_LastJuiceTime = -10f;
+        static int s_JuiceFrame = -1, s_JuiceThisFrame;
+        float m_PopT = -1f;
+        Vector3 m_PopBase = Vector3.one;
+        bool m_PopChecked, m_PopSafe;
+        /// <summary>Son "pop" anı (Time.time) — Installation kutlaması toplu kurulumu ayırt etmek için.</summary>
+        public static float LastJuiceTime => s_LastJuiceTime;
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetJuiceStatics() { s_LastJuiceTime = -10f; s_JuiceFrame = -1; s_JuiceThisFrame = 0; }
+
+        bool PlayInstallJuice()
+        {
+            if (Time.frameCount != s_JuiceFrame) { s_JuiceFrame = Time.frameCount; s_JuiceThisFrame = 0; }
+            s_JuiceThisFrame++;
+            bool batch = s_JuiceThisFrame > 1 || Time.time - s_LastJuiceTime < 0.25f || Time.timeSinceLevelLoad < 3f;
+            s_LastJuiceTime = Time.time;
+            if (batch || Application.isBatchMode) return false;
+            Vector3 c = Center;
+            Fener.Visual.JuiceFx.InstallBurst(c + Vector3.up * 0.15f, 1f);
+            Sfx.Play(Sfx.LanternClick, c + Vector3.up * 0.5f, 1f, 1.25f);
+            Sfx.Play(Sfx.LanternClick, c + Vector3.up * 0.5f, 0.6f, 0.85f);
+            // ölçek pop'u: kök fizik/ağ nesnesi taşımıyorsa (sepetteki eşyaları taşıyan kökleri ölçeklemeyiz)
+            if (installedRoot != null)
+            {
+                if (!m_PopChecked)
+                {
+                    m_PopChecked = true;
+                    m_PopBase = installedRoot.transform.localScale;
+                    m_PopSafe = installedRoot.GetComponentInChildren<Rigidbody>(true) == null && installedRoot.GetComponentInChildren<NetworkObject>(true) == null;
+                }
+                if (m_PopSafe) m_PopT = 0f;
+            }
+            return true;
+        }
+
+        void StepPop(float dt)
+        {
+            if (m_PopT < 0f || installedRoot == null) return;
+            m_PopT += dt;
+            if (m_PopT > 0.7f) { m_PopT = -1f; installedRoot.transform.localScale = m_PopBase; return; }
+            float k = Fener.Visual.JuiceFx.PopCurve(m_PopT);
+            float xz = 1f + (1f - k) * 0.5f; // basıkken yayvan, uzarken ince
+            installedRoot.transform.localScale = new Vector3(m_PopBase.x * xz, m_PopBase.y * k, m_PopBase.z * xz);
+        }
+
+        // tabela sayacı zıplaması (0/5 → 1/5): tabelası olan nokta sayaç artışını görünce yazı büyüyüp yaylanarak oturur
+        float m_SignAge = -1f;
+        Vector3 m_SignScale = Vector3.one;
+
+        void StepSignPunch(float dt)
+        {
+            if (m_SignAge < 0f || m_Sign == null) return;
+            m_SignAge += dt;
+            if (m_SignAge > 0.8f) { m_SignAge = -1f; m_Sign.transform.localScale = m_SignScale; return; }
+            float s = Fener.Visual.JuiceFx.PopCurve(m_SignAge, -0.5f);
+            m_Sign.transform.localScale = m_SignScale * s;
         }
 
         // ---------------------------------------------------------------- sunucu API
@@ -163,6 +233,9 @@ namespace Fener.Gameplay
         {
             if (requires != null) ApplyColliders();
             RefreshSign();
+            float dt = Time.deltaTime;
+            StepPop(dt);
+            StepSignPunch(dt);
         }
         int m_SignLang = -1;
 
@@ -173,9 +246,11 @@ namespace Fener.Gameplay
             int n = Owner.InstalledCount, t = Owner.Total;
             int lang = (int)Loc.Language;
             if (m_Sign != null && n == m_SignCount && t == m_SignTotal && m_SignLang == lang) return;
+            bool bumped = Application.isPlaying && m_Sign != null && m_SignCount >= 0 && n > m_SignCount && t == m_SignTotal; // [v0.15.2 JUICE]
             m_SignCount = n; m_SignTotal = t; m_SignLang = lang;
-            if (m_Sign == null) m_Sign = MakeSign(signAnchor, signMaterial);
+            if (m_Sign == null) { m_Sign = MakeSign(signAnchor, signMaterial); if (m_Sign != null) m_SignScale = m_Sign.transform.localScale; }
             if (m_Sign == null) return;
+            if (bumped) m_SignAge = 0f;
             // [M2 UI] kısa ad (tabela ~0.44 m): "Boru hattı" / "Mancınık"; uzun adlar alana sığsın diye küçültülür
             string key = "st.short." + Owner.Id;
             string name = Loc.Has(key) ? Loc.T(key) : Owner.DisplayName;

@@ -103,6 +103,9 @@ namespace Fener.Player
             rb.AddTorque((axis.normalized + UnityEngine.Random.insideUnitSphere * 0.6f) * tumbleTorque, ForceMode.VelocityChange);
 
             m_Controller.PlayNetSound(Sfx.Ragdoll, transform.position, 1f);
+            // [v0.15.2 JUICE] devrilme sarsıntısı (yalnız sahip, yerel; şiddet itme hızına göre)
+            Fener.Visual.CameraShake.AddTrauma(Mathf.Clamp(0.35f + velocityChange.magnitude * 0.04f, 0.35f, 0.7f));
+            Fener.Visual.CameraShake.Punch(2.5f, UnityEngine.Random.Range(-1.5f, 1.5f));
             LocalProfile.Current.ModifyStats(s => s.ragdolls++, false);
         }
 

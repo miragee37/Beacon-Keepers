@@ -515,6 +515,8 @@ namespace Fener.EditorTools.UIBuild
             var tutBtn = Brass(p1, "TutorialReplay", Loc.T("ctut.set.replay"), 330f, 60f, 19);
             ((RectTransform)tutBtn.transform).TL(640f, Row(2) - 4f, 330f, 60f);
             sp.tutorialButton = tutBtn;
+            // [v0.15.2 JUICE] sağ sütun: "Kamera sarsıntısı" aç/kapa (GameSettings.CameraShake)
+            Label(p1, Loc.T("set.cameraShake"), 640f, Row(3), 220f, 24); sp.cameraShake = Toggle(p1, "CameraShake", 850f, Row(3));
             // [İFADE ÇARKI] kontrol notu (daktilo, soluk)
             var emoNote = Txt(p1, "EmoteKeys", Loc.T("ui.SetEmoteKeys"), FontRole.Typewriter, 16, Faded, TextAnchor.MiddleLeft, FontStyle.Bold);
             emoNote.rectTransform.TL(LX, Row(5) + 26f, 900f, 26f);

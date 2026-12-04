@@ -232,9 +232,44 @@ namespace Fener.Visual
         public const float CraneHookToBasket = 1.35f;
         /// <summary>Sepet platforma oturunca halat boyu (en uzun).</summary>
         public static float CraneRopeMax => CraneRopeTop.y - (CraneBottomPos.y + CraneBottomDeckH + CraneHookToBasket);
-        /// <summary>Sepet üst kenarda (oyuncunun yükleyeceği yükseklik ≈ zemin +0.2).</summary>
-        public static float CraneRopeMin => CraneRopeTop.y - (CranePos.y + 0.25f + CraneHookToBasket);
+        /// <summary>[0.15.2] En kısa halat = "seyir yüksekliği" (mandal): bom dönerken sepet yayın üstündeki araziye sürtmesin.
+        /// Sepet tabanı = max(direk zemini + 0.25, yay boyunca en yüksek zemin + 0.3, kara iskelesi + 0.2).</summary>
+        public static float CraneRopeMin { get { EnsureCraneArc(); return CraneRopeTop.y - (s_CraneTravelY + CraneHookToBasket); } }
         public const int CraneParts = 3;      // direk, bom, vinç tamburu
+
+        // ---- [0.15.2] VİNÇ DÖNDÜRME (bom direk ekseninde döner). Açı 0 = kumsal (yükleme), CraneSlewLand = kara (boşaltma iskelesi).
+        // Ölçüm (CranePos y 11.96): +açı yönünde (yukarıdan saat yönü, yerel +Z → +X) yay boyunca zemin ≤ 12.1; -açı yönünde 12.4'e çıkıyor → + yön.
+        /// <summary>Kara ucu açısı (derece, işaretli). Bom bu açıda sepeti uçurumun üstündeki düz zemine (iskeleye) getirir.</summary>
+        public const float CraneSlewLand = 180f;
+        /// <summary>Kara boşaltma iskelesi (zemin, merkez) = bom ucunun kara açısındaki izdüşümü.</summary>
+        public static Vector3 CraneLandPos { get { Vector3 p = CranePos + Quaternion.Euler(0f, CraneYaw + CraneSlewLand, 0f) * new Vector3(0f, 0f, CraneRopeTopLocal.z); return G(p.x, p.z); } }
+        /// <summary>Kara iskelesi güverte yüksekliği (zeminden).</summary>
+        public const float CraneLandDeckH = 0.16f;
+        /// <summary>Sepet kara iskelesine oturunca halat boyu.</summary>
+        public static float CraneRopeLand => Mathf.Max(CraneRopeMin, CraneRopeTop.y - (CraneLandPos.y + CraneLandDeckH + CraneHookToBasket));
+        /// <summary>Döndürme çarkı ekseni (prefab yereli; direğin sol-önünde, tambur operatörünün yanında).</summary>
+        public static readonly Vector3 CraneSlewWheelLocal = new Vector3(-2.0f, 1.0f, -1.25f);
+
+        static float s_CraneTravelY = float.NaN;
+        static void EnsureCraneArc()
+        {
+            if (!float.IsNaN(s_CraneTravelY)) return;
+            Vector3 c = CranePos; float r0 = CraneRopeTopLocal.z;
+            float hi = c.y + 0.25f;
+            // sepet köşeleri dahil: yarıçap ±0.8, yanlara ±0.8; 0..kara açısı arası 5°'de bir
+            for (float a = 0f; Mathf.Abs(a) <= Mathf.Abs(CraneSlewLand) + 0.01f; a += Mathf.Sign(CraneSlewLand) * 5f)
+            {
+                Quaternion q = Quaternion.Euler(0f, CraneYaw + a, 0f);
+                for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++)
+                {
+                    Vector3 p = c + q * new Vector3(j * 0.8f, 0f, r0 + i * 0.8f);
+                    hi = Mathf.Max(hi, IslandShape.MeshHeight(p.x, p.z) + 0.3f);
+                }
+            }
+            Vector3 land = CraneLandPos;
+            hi = Mathf.Max(hi, land.y + CraneLandDeckH + 0.2f);
+            s_CraneTravelY = hi;
+        }
 
         // ---- ZİPLİNE + İNSAN SAPANI — fener düzlüğünün DOĞU uçurumu → doğu kumsalı (ambara giden alçak taraf)
         public static Vector3 ZipTopPos => G(35.5f, 71.45f);

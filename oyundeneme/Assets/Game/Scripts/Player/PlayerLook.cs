@@ -20,12 +20,27 @@ namespace Fener.Player
         [SerializeField] float pitchLimit = 85f;
         [Tooltip("Kafa sallanma genliği (m)")]
         [SerializeField] float bobAmplitude = 0.045f;
-        [Tooltip("Kafa sallanma frekansı (adım/sn, yürürken)")]
-        [SerializeField] float bobFrequency = 1.9f;
         [Tooltip("Koşarken FOV artışı (derece)")]
         [SerializeField] float sprintFovKick = 6f;
         [Tooltip("Kamera yakın kırpma düzlemi")]
         [SerializeField] float nearClip = 0.05f;
+        [Header("[v0.15.2 JUICE] Birinci şahıs his")]
+        [Tooltip("Adım ritminde kafa yuvarlanması (derece)")]
+        [SerializeField] float bobRoll = 0.45f;
+        [Tooltip("Yere inişte çökme: düşüş hızı başına aşağı itiş (m/sn per m/sn)")]
+        [SerializeField] float landDipPerSpeed = 0.32f;
+        [Tooltip("İniş çökmesi üst sınırı (m)")]
+        [SerializeField] float landDipMax = 0.2f;
+        [Tooltip("FOV geçiş yumuşaklığı (büyük = hızlı)")]
+        [SerializeField] float fovSmoothing = 5f;
+        [Tooltip("Çok hızlı uçarken (mancınık vb.) ek FOV (derece)")]
+        [SerializeField] float speedFovKick = 7f;
+        [Tooltip("Ağır yük taşırken göz alçalması (m)")]
+        [SerializeField] float carryEyeDrop = 0.05f;
+        [Tooltip("Ağır yük taşırken hafif aşağı bakış (derece)")]
+        [SerializeField] float carryPitch = 1f;
+        [Tooltip("Ağır yük taşırken dönüşte yanal yatma (derece/(derece/sn))")]
+        [SerializeField] float carryYawRoll = 0.012f;
 
         readonly NetworkVariable<short> m_PitchNet = new NetworkVariable<short>(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
 
@@ -38,6 +53,10 @@ namespace Fener.Player
         Vector3 m_BobOffset;
         float m_Fov;
         bool m_CursorLocked;
+        // [v0.15.2 JUICE]
+        float m_BobRollCur, m_Dip, m_DipVel, m_Load, m_PrevYaw, m_YawVel, m_CarryRoll, m_CarrySide;
+        bool m_LandHooked;
+        Fener.Items.Grabbable m_LastHeld;
 
         /// <summary>Bakış yönü sapması (derece, dünya).</summary>
         public float Yaw => IsOwner ? m_Yaw : transform.eulerAngles.y;
@@ -98,6 +117,9 @@ namespace Fener.Player
                 playerCamera.fieldOfView = m_Fov;
                 if (hideForOwner != null)
                     foreach (var r in hideForOwner) if (r != null) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+                if (!m_LandHooked) { m_Controller.OnLanded += HandleLanded; m_LandHooked = true; }
+                m_PrevYaw = m_Yaw;
+                Fener.Visual.CameraShake.Clear();
             }
             else
             {
@@ -109,11 +131,28 @@ namespace Fener.Player
         public override void OnNetworkDespawn()
         {
             if (IsOwner) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
+            if (m_LandHooked) { m_Controller.OnLanded -= HandleLanded; m_LandHooked = false; }
+        }
+
+        /// <summary>[v0.15.2 JUICE] Sahip yere indi: düşüş hızına orantılı kısa çökme (+ yüksekten düşüşte sarsıntı).</summary>
+        void HandleLanded(float fall)
+        {
+            if (fall < 0.3f || m_Controller.IsGhost) return;
+            float v = Mathf.Sqrt(2f * 9.81f * fall);
+            float comfort = GameSettings.HeadBob ? 1f : 0.4f;
+            m_DipVel -= Mathf.Clamp(v * landDipPerSpeed, 0.4f, 3.2f) * comfort;
+            Fener.Visual.CameraShake.Punch(Mathf.Clamp(fall * 0.6f, 0.3f, 2f), 0f);
+            if (fall > 2.2f) Fener.Visual.CameraShake.AddTrauma(Mathf.Clamp(0.12f + (fall - 2.2f) * 0.06f, 0f, 0.45f));
         }
 
         // [TELGRAF+OMUZ] kısa kamera sarsıntısı (omuz darbesi). Yalnız sahipte uygulanır.
-        float m_Shake;
-        public void AddShake(float amount) { m_Shake = Mathf.Clamp01(Mathf.Max(m_Shake, amount)); if (amount >= 0.4f) LastHitTime = Time.time; }
+        // [v0.15.2 JUICE] Artık merkezi travma sistemine (Visual/CameraShake) yönlenir; eski çağrı noktaları aynen çalışır.
+        public void AddShake(float amount)
+        {
+            if (!IsOwner) return;
+            Fener.Visual.CameraShake.AddTrauma(Mathf.Clamp01(amount));
+            if (amount >= 0.4f) LastHitTime = Time.time;
+        }
         /// <summary>[İFADE KAMERASI] Son sert sarsıntı (darbe/tokat/omuz) zamanı — ifade kamerası iptal olur.</summary>
         public float LastHitTime { get; private set; } = -100f;
 
@@ -160,21 +199,61 @@ namespace Fener.Player
 
             if (IsOwner)
             {
-                // Kafa sallanması
-                bool bob = GameSettings.HeadBob && m_Controller.IsGrounded && !m_Controller.IsGhost;
-                float sp = m_Controller.PlanarSpeed;
-                Vector3 bobTarget = Vector3.zero;
-                if (bob && sp > 0.5f)
-                {
-                    float freq = bobFrequency * Mathf.Clamp(sp / GameBalance.Current.walkSpeed, 0.6f, 1.7f);
-                    m_BobPhase += dt * freq * Mathf.PI * 2f * 0.5f;
-                    float amp = bobAmplitude * Mathf.Clamp(sp / GameBalance.Current.walkSpeed, 0.5f, 1.5f);
-                    bobTarget = new Vector3(Mathf.Cos(m_BobPhase) * amp * 0.6f, Mathf.Abs(Mathf.Sin(m_BobPhase)) * amp, 0f);
-                }
-                m_BobOffset = FenerUtil.Damp(m_BobOffset, bobTarget, 10f, dt);
-
+                var bal = GameBalance.Current;
+                bool ghost = m_Controller.IsGhost;
                 var rag = m_Controller.Ragdoll;
                 bool down = rag != null && rag.IsDown;
+
+                // [v0.15.2 JUICE] ağır yük hissi (fizikli taşıma; elde tutulan küçük eşya hariç). İki kişilikte yük paylaşılır.
+                float load = 0f;
+                var carry = m_Controller.Carry;
+                var held = carry != null && !ghost && !down ? carry.HeldItem : null;
+                if (held != null && !HeldItemView.IsHandHeld(held))
+                {
+                    load = held.RequiresTwo ? 1f : Mathf.Clamp01(held.Mass / Mathf.Max(1f, bal.heavyMassThreshold));
+                    load = Mathf.Max(load, 0.2f);
+                    if (held.HolderCount >= 2) load *= 0.6f;
+                }
+                if (held != m_LastHeld)
+                {
+                    // ağır eşyayı kaldırma anı: kısa "hık" (göz aşağı dürtülür, hafif çökme)
+                    if (held != null && load > 0.3f) { Fener.Visual.CameraShake.Punch(1.4f * load, 0f); m_DipVel -= 0.6f * load; }
+                    m_LastHeld = held;
+                }
+                m_Load = FenerUtil.Damp(m_Load, load, 4f, dt);
+
+                // Kafa sallanması — [v0.15.2 JUICE] ayak sesleriyle aynı ritim (adım = yarım faz; ayak basınca en alçak nokta)
+                bool bob = GameSettings.HeadBob && m_Controller.IsGrounded && !ghost && !down;
+                float sp = m_Controller.PlanarSpeed;
+                Vector3 bobTarget = Vector3.zero;
+                float rollTarget = 0f;
+                if (bob && sp > 0.5f)
+                {
+                    m_BobPhase = Mathf.PI * ((m_Controller.StepCount & 1) + m_Controller.StepProgress01);
+                    float sp01 = sp / Mathf.Max(0.1f, bal.walkSpeed);
+                    float amp = bobAmplitude * Mathf.Clamp(sp01, 0.5f, 1.5f) * (1f + 0.5f * m_Load) * (m_Controller.IsCrouching ? 0.6f : 1f);
+                    bobTarget = new Vector3(Mathf.Cos(m_BobPhase) * amp * 0.6f, Mathf.Abs(Mathf.Sin(m_BobPhase)) * amp, 0f);
+                    rollTarget = -Mathf.Cos(m_BobPhase) * bobRoll * Mathf.Clamp(sp01, 0.4f, 1.4f) * (1f + 2f * m_Load);
+                }
+                m_BobOffset = FenerUtil.Damp(m_BobOffset, bobTarget, 12f, dt);
+                m_BobRollCur = FenerUtil.Damp(m_BobRollCur, rollTarget, 10f, dt);
+
+                // iniş çökmesi (yay)
+                if (dt > 0f)
+                {
+                    float h = Mathf.Min(dt, 1f / 30f);
+                    m_DipVel += (-170f * m_Dip - 15f * m_DipVel) * h;
+                    m_Dip = Mathf.Clamp(m_Dip + m_DipVel * h, -landDipMax, 0.06f);
+                }
+                if (ghost || down) { m_Dip = 0f; m_DipVel = 0f; }
+
+                // yük: dönüşte gecikmeli yanal yatma + hafif yana kayma (sallanan yükün ataleti)
+                float yawRate = dt > 0f ? Mathf.DeltaAngle(m_PrevYaw, m_Yaw) / dt : 0f;
+                m_PrevYaw = m_Yaw;
+                m_YawVel = FenerUtil.Damp(m_YawVel, yawRate, 6f, dt);
+                m_CarryRoll = FenerUtil.Damp(m_CarryRoll, Mathf.Clamp(-m_YawVel * carryYawRoll * m_Load, -2.5f, 2.5f), 5f, dt);
+                m_CarrySide = FenerUtil.Damp(m_CarrySide, Mathf.Clamp(-m_YawVel * 0.00025f * m_Load, -0.03f, 0.03f), 5f, dt);
+
                 cameraRoot.localPosition = new Vector3(0f, m_EyeY, 0f);
                 Quaternion lookRot = Quaternion.Euler(m_Pitch, m_Yaw, 0f);
                 if (down)
@@ -184,18 +263,21 @@ namespace Fener.Player
                     cameraRoot.rotation = Quaternion.Slerp(lookRot, bodyRot, 0.55f);
                 }
                 else cameraRoot.rotation = lookRot;
-                cameraRoot.position += cameraRoot.rotation * m_BobOffset;
-                if (m_Shake > 0.001f)
-                {
-                    float t = Time.time, k = m_Shake * m_Shake;
-                    cameraRoot.rotation *= Quaternion.Euler((Mathf.PerlinNoise(t * 31f, 0.3f) - 0.5f) * 7f * k, (Mathf.PerlinNoise(0.7f, t * 29f) - 0.5f) * 7f * k, (Mathf.PerlinNoise(t * 23f, 5.1f) - 0.5f) * 5f * k);
-                    m_Shake = Mathf.MoveTowards(m_Shake, 0f, dt * 2.2f);
-                }
+                cameraRoot.position += cameraRoot.rotation * (m_BobOffset + new Vector3(m_CarrySide, -carryEyeDrop * m_Load, 0f)) + Vector3.up * m_Dip;
+
+                // [v0.15.2 JUICE] merkezi sarsıntı (travma² × perlin + dürtme), ayar ve hayalet çarpanı CameraShake'te
+                Fener.Visual.CameraShake.SetListener(cameraRoot.position);
+                Fener.Visual.CameraShake.Evaluate(dt, ghost, out Vector3 shakeEuler, out Vector3 shakeOffset);
+                cameraRoot.position += cameraRoot.rotation * shakeOffset;
+                cameraRoot.rotation *= Quaternion.Euler(shakeEuler.x + carryPitch * m_Load, shakeEuler.y, shakeEuler.z + m_BobRollCur + m_CarryRoll);
 
                 if (playerCamera != null)
                 {
-                    float fovTarget = GameSettings.Fov + (m_Controller.IsSprinting ? sprintFovKick : 0f);
-                    m_Fov = FenerUtil.Damp(m_Fov, fovTarget, 8f, dt);
+                    // koşu: hıza göre yumuşak açılma; çok hızlı uçuşta (mancınık/zipline) ek açılma
+                    float sprintK = m_Controller.IsSprinting && !ghost ? Mathf.Clamp01((sp - bal.walkSpeed) / Mathf.Max(0.1f, bal.sprintSpeed - bal.walkSpeed)) : 0f;
+                    float speedK = ghost ? 0f : Mathf.Clamp01((m_Controller.Velocity.magnitude - 10f) / 14f);
+                    float fovTarget = GameSettings.Fov + sprintFovKick * Mathf.Max(sprintK, m_Controller.IsSprinting ? 0.35f : 0f) + speedFovKick * speedK;
+                    m_Fov = FenerUtil.Damp(m_Fov, fovTarget, fovSmoothing, dt);
                     playerCamera.fieldOfView = m_Fov;
                 }
             }

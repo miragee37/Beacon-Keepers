@@ -34,7 +34,12 @@ namespace Fener.Player
         public Color CurrentColor { get; private set; } = Color.white;
         public event Action OnApplied;
 
-        void Awake() { m_Controller = GetComponent<PlayerController>(); }
+        void Awake()
+        {
+            m_Controller = GetComponent<PlayerController>();
+            // [v0.15.2 JUICE] modelin prosedürel canlılık katmanı (adım, eğilme, squash-stretch, nefes) — yalnız görsel, ağ durumu yok
+            if (GetComponent<Fener.Visual.PlayerBodyJuice>() == null) gameObject.AddComponent<Fener.Visual.PlayerBodyJuice>();
+        }
         void OnEnable() { if (m_Controller != null) m_Controller.OnCosmeticsChanged += Apply; }
         void OnDisable() { if (m_Controller != null) m_Controller.OnCosmeticsChanged -= Apply; }
         void Start() { Apply(); }

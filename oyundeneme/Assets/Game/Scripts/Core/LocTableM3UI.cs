@@ -26,7 +26,13 @@ namespace Fener.Core
             A("g.crane.snapped", "Halat koptu.", "The rope snapped.");
             A("g.crane.lo", "Kumsal", "Beach");
             A("g.crane.hi", "Tepe", "Top");
-            A("g.crane.hint", "Tamburun sağ yarısı sarar, sol yarısı salar.", "Right half of the drum winds up, left half pays out.");
+            A("g.crane.hint", "Tamburun sağ yarısı sarar, sol yarısı salar. En üstte yandaki çarkla bomu karaya çevir.", "Right half of the drum winds up, left half pays out. Once it's up, swing the boom inland with the wheel.");
+            // [0.15.2] bom döndürme göstergesi
+            A("g.crane.boom", "Bom", "Boom");
+            A("g.crane.turning", "dönüyor", "swinging");
+            A("g.crane.sea", "Kumsal", "Beach");
+            A("g.crane.land", "Kara", "Land");
+            A("g.crane.slewHint", "Çarkın sağ yarısı karaya, sol yarısı kumsala çevirir. Sepet en üstte olmalı.", "Right half of the wheel swings inland, left half out to the beach. The basket must be all the way up.");
             A("g.sling", "Lastik", "Band");
             A("g.sling.lo", "Yamaç", "Slope");
             A("g.sling.hi", "Saman", "Hay");

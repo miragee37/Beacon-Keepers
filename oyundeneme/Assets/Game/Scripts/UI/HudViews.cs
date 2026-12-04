@@ -102,6 +102,48 @@ namespace Fener.UI
         public Text doneStampText;
 
         int m_LastEarn = -1; float m_Punch; float m_StampT = -1f;
+        // [v0.15.2 JUICE] sayarak artan kazanç/kasa, "+80" pop'u, yaylı kota çubuğu + dolunca sekme/parıltı, İHTAR kutusu "pat"
+        float m_ShownVal = -1f; int m_ShownInt = int.MinValue; bool m_ShownHub; int m_TargetPrev = int.MinValue;
+        Text m_Delta; float m_DeltaT = -1f; Vector2 m_DeltaBase;
+        Spring m_Fill; bool m_FillInit; float m_FullT = -1f; bool m_WasDone; Vector3 m_ProgScale = Vector3.one; bool m_ProgScaleSet;
+        int m_SeenStrikes = -1; float[] m_StrikeT; Vector3[] m_StrikeScale; Quaternion[] m_StrikeRot;
+        float m_StartT = -1f; bool m_TextHub;
+        int m_LastMoney = -1, m_QuotaShown = -1; int m_LangText = -1;
+
+        /// <summary>[v0.15.2 JUICE] "+80" / "-120" yazısı: değerin üstünde belirip yukarı süzülür ve solar.</summary>
+        void ShowDelta(int d)
+        {
+            if (!Application.isPlaying || mainLine == null || !Visible) return;
+            if (m_Delta == null)
+            {
+                m_Delta = UnityEngine.Object.Instantiate(mainLine, mainLine.transform.parent);
+                m_Delta.name = "DeltaPop";
+                m_Delta.raycastTarget = false;
+                m_Delta.fontSize = Mathf.RoundToInt(mainLine.fontSize * 0.9f);
+                m_Delta.fontStyle = FontStyle.Bold;
+                m_Delta.horizontalOverflow = HorizontalWrapMode.Overflow;
+                m_DeltaBase = mainLine.rectTransform.anchoredPosition + new Vector2(0f, mainLine.rectTransform.rect.height * 0.75f + 6f);
+            }
+            m_Delta.text = d > 0 ? "+" + d : d.ToString();
+            m_Delta.color = d > 0 ? UIColors.GoodInk : UIColors.StampRed;
+            m_DeltaT = 0f;
+            UIUtil.SetActive(m_Delta, true);
+        }
+
+        void StepDelta(float dt)
+        {
+            if (m_Delta == null) return;
+            if (m_DeltaT < 0f) { UIUtil.SetActive(m_Delta, false); return; }
+            m_DeltaT += dt;
+            const float life = 1.25f;
+            float u = Mathf.Clamp01(m_DeltaT / life);
+            var rt = m_Delta.rectTransform;
+            rt.anchoredPosition = m_DeltaBase + new Vector2(0f, UIUtil.EaseOutCubic(u) * 26f);
+            float pop = m_DeltaT < 0.25f ? Mathf.LerpUnclamped(0.4f, 1f, UIUtil.EaseOutBack(m_DeltaT / 0.25f, 3f)) : 1f;
+            rt.localScale = new Vector3(pop, pop, 1f);
+            UIUtil.SetAlpha(m_Delta, u < 0.6f ? 1f : 1f - (u - 0.6f) / 0.4f);
+            if (u >= 1f) { m_DeltaT = -1f; UIUtil.SetActive(m_Delta, false); }
+        }
         public string Night { get; set; } = "";
         public int Earnings { get; set; }
         public int Quota { get; set; } = 1;
@@ -119,23 +161,101 @@ namespace Fener.UI
             if (nightLine != null) nightLine.text = Night;
             if (mainLine != null)
             {
-                mainLine.text = HubMode ? UIStrings.F(UIStrings.MoneyLine, Money) : UIStrings.F(UIStrings.QuotaLine, Earnings, Quota);
+                // [v0.15.2 JUICE] değer sayarak gelir (fark büyükse hızlı), metin yalnız gösterilen sayı değişince yazılır (kare başı GC yok)
+                int target = HubMode ? Money : Earnings;
+                if (m_StartT < 0f) m_StartT = Time.unscaledTime;
+                bool settle = Time.unscaledTime - m_StartT < 2f; // ilk ağ eşitlemesi (0 → kasa) sayılmasın
+                if (m_ShownVal < 0f || HubMode != m_ShownHub || !Application.isPlaying || settle) { m_ShownVal = target; m_ShownHub = HubMode; m_TargetPrev = target; }
+                if (target != m_TargetPrev)
+                {
+                    int d = target - m_TargetPrev;
+                    m_TargetPrev = target;
+                    if (d > 0 || HubMode) ShowDelta(d);
+                    else m_ShownVal = target; // gece sıfırlaması vb.: geri sayma yok
+                }
+                float diff = target - m_ShownVal;
+                m_ShownVal = Mathf.MoveTowards(m_ShownVal, target, Mathf.Max(Mathf.Abs(diff) * 5f, 30f) * dt);
+                int shown = Mathf.RoundToInt(m_ShownVal);
+                if (shown != m_ShownInt || m_LangText != (int)Fener.Core.Loc.Language || m_TextHub != HubMode || !Application.isPlaying)
+                {
+                    m_ShownInt = shown; m_LangText = (int)Fener.Core.Loc.Language; m_TextHub = HubMode;
+                    mainLine.text = HubMode ? UIStrings.F(UIStrings.MoneyLine, shown) : UIStrings.F(UIStrings.QuotaLine, shown, Quota);
+                    m_QuotaShown = Quota;
+                }
+                else if (!HubMode && Quota != m_QuotaShown) { m_QuotaShown = Quota; mainLine.text = UIStrings.F(UIStrings.QuotaLine, shown, Quota); }
                 if (m_LastEarn >= 0 && Earnings > m_LastEarn) m_Punch = 1f;
-                m_LastEarn = Earnings;
+                if (HubMode && m_LastMoney >= 0 && Money != m_LastMoney) m_Punch = 1f;
+                m_LastEarn = Earnings; m_LastMoney = Money;
                 m_Punch = Mathf.MoveTowards(m_Punch, 0f, dt * 3f);
-                float s = 1f + UIUtil.EaseOutCubic(m_Punch) * 0.12f;
+                float s = 1f + UIUtil.EaseOutCubic(m_Punch) * 0.12f + (Mathf.Abs(target - m_ShownVal) > 0.5f ? Mathf.Abs(Mathf.Sin(Time.unscaledTime * 30f)) * 0.025f : 0f);
                 mainLine.rectTransform.localScale = new Vector3(s, s, 1f);
+                StepDelta(dt);
             }
             if (progress != null)
             {
                 UIUtil.SetActive(progress, !HubMode);
                 float t = Quota > 0 ? Mathf.Clamp01(Earnings / (float)Quota) : 0f;
-                progress.fillAmount = Mathf.MoveTowards(progress.fillAmount, t, dt * 1.5f);
-                progress.color = QuotaDone ? UIColors.A(UIColors.GoodInk, 0.85f) : UIColors.A(UIColors.Ink, 0.75f);
+                if (!m_FillInit || !Application.isPlaying) { m_FillInit = true; m_Fill = new Spring(t); }
+                // yaylı dolum: hızlı ama yumuşak, hafif taşar; dolunca sekip parlar
+                float f = m_Fill.Step(t, 1.6f, 0.55f, dt);
+                progress.fillAmount = Mathf.Clamp01(f);
+                if (!m_ProgScaleSet) { m_ProgScaleSet = true; m_ProgScale = progress.rectTransform.localScale; }
+                if (QuotaDone && !m_WasDone && Application.isPlaying && !HubMode) m_FullT = 0f;
+                m_WasDone = QuotaDone;
+                Color baseC = QuotaDone ? UIColors.A(UIColors.GoodInk, 0.85f) : UIColors.A(UIColors.Ink, 0.75f);
+                if (m_FullT >= 0f)
+                {
+                    m_FullT += dt;
+                    float k = Mathf.Clamp01(m_FullT / 0.9f);
+                    float bounce = 1f + 0.22f * Mathf.Exp(-6f * m_FullT) * Mathf.Sin(m_FullT * 26f);
+                    progress.rectTransform.localScale = new Vector3(m_ProgScale.x * (1f + (bounce - 1f) * 0.3f), m_ProgScale.y * bounce, m_ProgScale.z);
+                    float shine = Mathf.Sin(k * Mathf.PI); // sıcak parıltı → yeşil mürekkep
+                    baseC = Color.Lerp(baseC, UIColors.A(UIColors.Warm, 1f), shine * 0.85f);
+                    if (m_FullT > 0.9f) { m_FullT = -1f; progress.rectTransform.localScale = m_ProgScale; }
+                }
+                progress.color = baseC;
             }
             if (strikeMarks != null)
+            {
+                // [v0.15.2 JUICE] yeni İHTAR kutusu damga gibi "pat" diye vurulur (büyükten düşer, eğik, sekip oturur)
+                if (m_StrikeT == null || m_StrikeT.Length != strikeMarks.Length)
+                {
+                    m_StrikeT = new float[strikeMarks.Length]; m_StrikeScale = new Vector3[strikeMarks.Length]; m_StrikeRot = new Quaternion[strikeMarks.Length];
+                    for (int i = 0; i < strikeMarks.Length; i++)
+                    {
+                        m_StrikeT[i] = -1f;
+                        m_StrikeScale[i] = strikeMarks[i] != null ? strikeMarks[i].rectTransform.localScale : Vector3.one;
+                        m_StrikeRot[i] = strikeMarks[i] != null ? strikeMarks[i].rectTransform.localRotation : Quaternion.identity;
+                    }
+                }
+                bool anim = Application.isPlaying && Visible;
+                if (m_SeenStrikes < 0 || !anim) m_SeenStrikes = Strikes;
+                if (Strikes > m_SeenStrikes)
+                {
+                    for (int i = Mathf.Max(0, m_SeenStrikes); i < Strikes && i < m_StrikeT.Length; i++) m_StrikeT[i] = -0.15f * (i - m_SeenStrikes);
+                    UISound.Stamp();
+                }
+                m_SeenStrikes = Strikes;
                 for (int i = 0; i < strikeMarks.Length; i++)
-                    if (strikeMarks[i] != null) { strikeMarks[i].enabled = i < Strikes; }
+                {
+                    var sm = strikeMarks[i];
+                    if (sm == null) continue;
+                    sm.enabled = i < Strikes && !(m_StrikeT[i] < 0f && m_StrikeT[i] > -0.9f);
+                    if (m_StrikeT[i] > -0.9f)
+                    {
+                        m_StrikeT[i] += dt;
+                        float u = Mathf.Clamp01(m_StrikeT[i] / 0.38f);
+                        if (m_StrikeT[i] >= 0f)
+                        {
+                            float fall = Mathf.Clamp01(u / 0.45f);
+                            float sc = u < 0.45f ? Mathf.Lerp(2.6f, 0.85f, UIUtil.EaseInCubic(fall)) : Mathf.LerpUnclamped(0.85f, 1f, UIUtil.EaseOutBack((u - 0.45f) / 0.55f, 3f));
+                            sm.rectTransform.localScale = m_StrikeScale[i] * sc;
+                            sm.rectTransform.localRotation = m_StrikeRot[i] * Quaternion.Euler(0f, 0f, Mathf.Lerp(-22f, 0f, UIUtil.EaseOutCubic(fall)));
+                        }
+                        if (u >= 1f) { m_StrikeT[i] = -1f; sm.rectTransform.localScale = m_StrikeScale[i]; sm.rectTransform.localRotation = m_StrikeRot[i]; }
+                    }
+                }
+            }
             if (doneStamp != null)
             {
                 bool show = QuotaDone && !HubMode;
@@ -346,6 +466,8 @@ namespace Fener.UI
         public Text holdTag;
         public Text label;
         public Image holdRing;
+        [NonSerialized] public bool ringColorSet; // [v0.15.2 JUICE] halkanın asıl rengi (parıltıdan sonra geri döner)
+        [NonSerialized] public Color ringColor;
     }
 
     [Serializable]
@@ -373,22 +495,57 @@ namespace Fener.UI
             // [v0.14] bilgi ipucu (etkileşimsiz) da parlak zeminde (ateş, fener) okunmalı: kâğıt hep tam opak,
             // mürekkep yalnız hafifçe açılır (eskiden zemin %57 + yazı %55 → ateş önünde silikti).
             float a = 1f; // etkileşimli/etkileşimsiz ayrımını nişangâh (HasTarget) gösterir
-            _ = actionable;
+            m_Actionable = actionable;
+            // [v0.15.2 JUICE] basılı tutma bitti (dolu halka birden boşaldı) → halka + tuş "pat"
+            if (m_HoldPrev > 0.9f && hold01 < m_HoldPrev - 0.3f) m_Done = 1f;
+            m_HoldPrev = hold01; m_Hold = hold01;
             if (background != null) UIUtil.SetAlpha(background, 1f);
             foreach (var s in segments)
             {
                 if (s == null || s.root == null || !s.root.gameObject.activeSelf) continue;
-                if (s.holdRing != null) { s.holdRing.fillAmount = hold01; UIUtil.SetActive(s.holdRing, hold01 > 0.001f); }
+                if (s.holdRing != null)
+                {
+                    bool flash = m_Done > 0.01f && hold01 <= 0.001f;
+                    s.holdRing.fillAmount = flash ? 1f : hold01;
+                    UIUtil.SetActive(s.holdRing, hold01 > 0.001f || flash);
+                }
                 if (s.label != null) s.label.color = UIColors.A(textColor, a * textColor.a);
             }
         }
 
+        // [v0.15.2 JUICE] görünürken: ipucu yaylanarak açılır, [E] tuşu hafif nabız atar, basılı tutarken tuş içeri basılır + halka titrer,
+        // bitince halka büyüyüp parlar. Kare başı ayırma yok.
+        float m_Time, m_Hold, m_HoldPrev, m_Done; bool m_Actionable = true;
+
         public void Step(float dt)
         {
             if (root == null || !root.gameObject.activeSelf) return;
-            m_Pop = Mathf.MoveTowards(m_Pop, 0f, dt * 6f);
-            float s = 1f - UIUtil.EaseInCubic(m_Pop) * 0.08f;
+            m_Time += dt;
+            m_Pop = Mathf.MoveTowards(m_Pop, 0f, dt * 4f);
+            float s = Mathf.LerpUnclamped(0.86f, 1f, UIUtil.EaseOutBack(1f - m_Pop, 2.6f));
             root.localScale = new Vector3(s, s, 1f);
+            m_Done = Mathf.MoveTowards(m_Done, 0f, dt * 3f);
+            float done = UIUtil.EaseOutCubic(m_Done);
+            foreach (var seg in segments)
+            {
+                if (seg == null || seg.root == null || !seg.root.gameObject.activeSelf) continue;
+                if (seg.keycap != null && seg.keycap.gameObject.activeSelf)
+                {
+                    float pulse = m_Hold <= 0.001f && m_Actionable ? 1f + (Mathf.Sin(m_Time * 5.2f) * 0.5f + 0.5f) * 0.06f : 1f;
+                    float press = 1f - 0.12f * Mathf.Clamp01(m_Hold * 4f);
+                    float k = pulse * press * (1f + done * 0.22f);
+                    seg.keycap.rectTransform.localScale = new Vector3(k, k, 1f);
+                }
+                if (seg.holdRing != null && seg.holdRing.gameObject.activeSelf)
+                {
+                    float r = 1f + Mathf.Sin(m_Time * 18f) * 0.03f * m_Hold + done * 0.4f;
+                    seg.holdRing.rectTransform.localScale = new Vector3(r, r, 1f);
+                    if (!seg.ringColorSet) { seg.ringColorSet = true; seg.ringColor = seg.holdRing.color; }
+                    var rc = Color.Lerp(seg.ringColor, UIColors.Warm, done);
+                    rc.a = seg.ringColor.a * (m_Hold > 0.001f ? 1f : m_Done);
+                    seg.holdRing.color = rc;
+                }
+            }
         }
 
         void Layout(string text, Sprite mouseL, Sprite mouseR)
@@ -485,7 +642,7 @@ namespace Fener.UI
         public void Step(float dt, Sprite mouseL, Sprite mouseR)
         {
             main?.Set(MainText, Hold01, Actionable, mouseL, mouseR);
-            secondary?.Set(SecondaryText, 0f, true, mouseL, mouseR);
+            secondary?.Set(SecondaryText, 0f, false, mouseL, mouseR); // [v0.15.2] ikincil satırda tuş nabzı yok (actionable yalnız nabzı etkiler)
             main?.Step(dt); secondary?.Step(dt);
         }
     }

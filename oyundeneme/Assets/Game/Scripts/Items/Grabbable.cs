@@ -251,6 +251,7 @@ namespace Fener.Items
         {
             RefreshCollisionIgnores();
             OnHoldersChanged?.Invoke();
+            if (HolderCount == 0 && !IsPocketed) Fener.Visual.ItemJuice.TrackRelease(this); // [v0.15.2 JUICE] "tok" iniş (yerel görsel)
         }
 
         /// <summary>Tutan oyuncularla bu eşya arasındaki çarpışmayı kapatır (kendini kaldırmasın), diğerlerinde açar.</summary>
@@ -373,6 +374,7 @@ namespace Fener.Items
             m_PocketOrphanTime = 0f; m_PocketFollowTimer = 0f;
             var pc = PlayerController.Get(ownerClientId);
             m_PocketLastOwnerPos = pc != null ? pc.transform.position : transform.position;
+            if (m_PocketOwner.Value == NoPocket) Fener.Visual.ItemJuice.PocketFly(this, ownerClientId); // [v0.15.2 JUICE] gizlenmeden önce
             m_PocketOwner.Value = ownerClientId;
             ApplyPocketState();
         }
@@ -387,7 +389,13 @@ namespace Fener.Items
             if (!m_Body.isKinematic && velocity.sqrMagnitude > 0.0001f) { m_Body.linearVelocity = velocity; m_Body.WakeUp(); }
         }
 
-        void HandlePocketChanged(ulong a, ulong b) => ApplyPocketState();
+        void HandlePocketChanged(ulong a, ulong b)
+        {
+            // [v0.15.2 JUICE] cebe uçuş (gizlenmeden önce) / cepten çıkınca iniş izleme — yalnız yerel görsel
+            if (a == NoPocket && b != NoPocket && !m_AppliedPocket) Fener.Visual.ItemJuice.PocketFly(this, b);
+            ApplyPocketState();
+            if (b == NoPocket && HolderCount == 0) Fener.Visual.ItemJuice.TrackRelease(this);
+        }
 
         void ApplyPocketState()
         {
@@ -476,15 +484,82 @@ namespace Fener.Items
         public bool PlaceTweenServer(Vector3 comTarget, Quaternion rot, Transform follow, float duration)
         {
             if (!IsServer || !IsSpawned || IsPocketed || m_ExternalKinematic || m_PlaceT >= 0f) return false;
-            SetExternalControlServer(true); // herkes bırakır, kinematik
+            SetExternalControlServer(true); // herkes bırakır (taşıma yayı bu karede kesilir), kinematik
             Vector3 root = comTarget - rot * m_Body.centerOfMass;
             m_PlaceFollow = follow;
             m_PlaceTo = follow != null ? follow.InverseTransformPoint(root) : root;
             m_PlaceRotTo = follow != null ? Quaternion.Inverse(follow.rotation) * rot : rot;
             m_PlaceFrom = m_Body.position; m_PlaceRotFrom = m_Body.rotation;
             m_PlaceDur = Mathf.Max(0.05f, duration); m_PlaceT = 0f;
+            // [v0.15.2 FIRLAMA FIX] kinematik eşya yay boyunca arabanın yan duvarından/kasasından GEÇİYORDU: kinematik = sonsuz kütle →
+            // 70 kg'lık el arabası bir karede metrelerce/sn itiliyor, HandCart.OnCollisionEnter bunu "sabit engele sert çarpma" sanıp
+            // deviriyor (yukarı fırlatma + kasadakileri saçma). Tween boyunca eşya hedefin ve oyuncuların collider'larıyla çarpışmaz.
+            m_PlaceArc = Mathf.Clamp(0.3f + Mathf.Max(0f, root.y - m_PlaceFrom.y), 0.3f, 0.9f);
+            SetPlaceIgnoresServer(follow, true);
             LastHandledTime = Time.time; LastSettleResetTime = Time.time; SettledSinceReset = false;
             return true;
+        }
+
+        float m_PlaceArc = 0.3f;
+        readonly List<Collider> m_PlaceIgnored = new List<Collider>();
+        float m_DepenRestoreAt = -1f, m_DepenSaved = -1f;
+        static readonly Collider[] s_PlaceOverlap = new Collider[24];
+
+        /// <summary>SUNUCU: yerleştirme süresince eşya ↔ hedef (araba/kızak kökü) + oyuncu collider çiftlerini yok say / geri aç.</summary>
+        void SetPlaceIgnoresServer(Transform follow, bool on)
+        {
+            if (on)
+            {
+                m_PlaceIgnored.Clear();
+                if (follow != null)
+                {
+                    var rb = follow.GetComponentInParent<Rigidbody>();
+                    var rootT = rb != null ? rb.transform : follow;
+                    foreach (var c in rootT.GetComponentsInChildren<Collider>(true)) if (c != null && !c.isTrigger) m_PlaceIgnored.Add(c);
+                }
+                foreach (var pc in PlayerController.All)
+                    if (pc != null && pc.Colliders != null) foreach (var c in pc.Colliders) if (c != null && !c.isTrigger) m_PlaceIgnored.Add(c);
+            }
+            foreach (var a in m_Colliders)
+            {
+                if (a == null || a.isTrigger) continue;
+                foreach (var b in m_PlaceIgnored) if (b != null) Physics.IgnoreCollision(a, b, on);
+            }
+            if (!on) { m_PlaceIgnored.Clear(); RefreshCollisionIgnores(); } // tutan-oyuncu yoksaymaları doğru duruma
+        }
+
+        /// <summary>SUNUCU: bırakılacak pozda başka collider'a gömülüyse (araba kasası, kasadaki eşya, duvar) yukarı doğru çıkar.
+        /// Gömülü eşya fiziğe dönünce PhysX depenetrasyonu onu ve arabayı fırlatıyordu.</summary>
+        Vector3 ResolvePlaceOverlap(Vector3 pos, Quaternion rot, Vector3 up)
+        {
+            float r = Mathf.Clamp(ApproxRadius + 0.3f, 0.4f, 2.5f);
+            for (int iter = 0; iter < 6; iter++)
+            {
+                transform.SetPositionAndRotation(pos, rot);
+                Vector3 com = pos + rot * m_Body.centerOfMass;
+                int n = Physics.OverlapSphereNonAlloc(com, r, s_PlaceOverlap, ~0, QueryTriggerInteraction.Ignore);
+                Vector3 push = Vector3.zero;
+                for (int i = 0; i < n; i++)
+                {
+                    var o = s_PlaceOverlap[i];
+                    if (o == null || o.isTrigger || !o.enabled) continue;
+                    if (Array.IndexOf(m_Colliders, o) >= 0) continue;
+                    if (o.GetComponentInParent<PlayerController>() != null) continue;
+                    foreach (var a in m_Colliders)
+                    {
+                        if (a == null || a.isTrigger || !a.enabled) continue;
+                        if (!Physics.ComputePenetration(a, a.transform.position, a.transform.rotation, o, o.transform.position, o.transform.rotation, out var dir, out var dist)) continue;
+                        if (dist < 0.005f) continue;
+                        // yanal çıkış duvardan dışarı atabilir: kasadan taşmasın diye çoğunlukla yukarı
+                        float upDot = Vector3.Dot(dir, up);
+                        Vector3 step = upDot > 0.35f ? dir * dist : up * Mathf.Min(dist / Mathf.Max(0.35f, Mathf.Abs(upDot)), 0.6f);
+                        if (Vector3.Dot(step, up) > Vector3.Dot(push, up)) push = step;
+                    }
+                }
+                if (push.sqrMagnitude < 0.0001f) break;
+                pos += push + up * 0.01f;
+            }
+            return pos;
         }
 
         void PlaceTick(float dt)
@@ -494,18 +569,27 @@ namespace Fener.Items
             float e = k * k * (3f - 2f * k);
             Vector3 to = m_PlaceFollow != null ? m_PlaceFollow.TransformPoint(m_PlaceTo) : m_PlaceTo;
             Quaternion rto = m_PlaceFollow != null ? m_PlaceFollow.rotation * m_PlaceRotTo : m_PlaceRotTo;
-            Vector3 p = Vector3.Lerp(m_PlaceFrom, to, e) + Vector3.up * (Mathf.Sin(k * Mathf.PI) * 0.25f);
+            Vector3 p = Vector3.Lerp(m_PlaceFrom, to, e) + Vector3.up * (Mathf.Sin(k * Mathf.PI) * m_PlaceArc);
             Quaternion r = Quaternion.Slerp(m_PlaceRotFrom, rto, e);
             m_Body.MovePosition(p); m_Body.MoveRotation(r);
             if (k < 1f) return;
             m_PlaceT = -1f;
+            Vector3 up = m_PlaceFollow != null ? m_PlaceFollow.up : Vector3.up;
+            if (Vector3.Dot(up, Vector3.up) < 0.5f) up = Vector3.up;
+            to = ResolvePlaceOverlap(to, rto, up);
             m_Body.position = to; m_Body.rotation = rto; transform.SetPositionAndRotation(to, rto);
             SetExternalControlServer(false);
+            SetPlaceIgnoresServer(null, false);
             var frb = m_PlaceFollow != null ? m_PlaceFollow.GetComponentInParent<Rigidbody>() : null;
             if (!m_Body.isKinematic)
             {
-                m_Body.linearVelocity = frb != null && !frb.isKinematic ? frb.linearVelocity : Vector3.zero;
+                // taşıyıcının hızını al ama sınırla (araba o an sarsılıyorsa eşya da fırlamasın)
+                m_Body.linearVelocity = frb != null && !frb.isKinematic ? Vector3.ClampMagnitude(frb.linearVelocity, 3f) : Vector3.zero;
                 m_Body.angularVelocity = Vector3.zero;
+                // kısa süre: kalan küçük gömülme yumuşakça çözülsün (patlama yok)
+                if (m_DepenSaved < 0f) m_DepenSaved = m_Body.maxDepenetrationVelocity;
+                m_Body.maxDepenetrationVelocity = 1.2f;
+                m_DepenRestoreAt = Time.time + 1.5f;
             }
             LastSettleResetTime = Time.time; SettledSinceReset = false; LastHandledTime = Time.time;
             m_PlaceFollow = null;
@@ -516,6 +600,8 @@ namespace Fener.Items
         protected virtual void FixedUpdate()
         {
             if (IsServer && IsSpawned && m_PlaceT >= 0f) { PlaceTick(Time.fixedDeltaTime); return; }
+            if (m_DepenRestoreAt > 0f && Time.time >= m_DepenRestoreAt)
+            { m_DepenRestoreAt = -1f; if (m_DepenSaved >= 0f) m_Body.maxDepenetrationVelocity = m_DepenSaved; m_DepenSaved = -1f; }
             if (!IsServer || !IsSpawned || m_Body.isKinematic) return;
             float dt = Time.fixedDeltaTime;
 

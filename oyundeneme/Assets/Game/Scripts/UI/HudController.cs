@@ -484,6 +484,18 @@ namespace Fener.UI
             g.Threshold01 = -1f; g.ValueAlarm = false;
             // vinç: tamburun iki yarısı (zil hariç)
             var tc = TowerCrane.Instance;
+            // [0.15.2] döndürme çarkı: bom açısı göstergesi
+            if (cur is CraneControl sc && (sc.ControlRole == CraneControl.Role.SlewLand || sc.ControlRole == CraneControl.Role.SlewSea) && tc != null && tc.IsComplete)
+            {
+                float f = Mathf.Clamp01(Mathf.Abs(tc.ShownSlew) / Mathf.Max(1f, Mathf.Abs(TowerCrane.SlewLand)));
+                string st = tc.SlewersLand + tc.SlewersSea > 0 ? Loc.T("g.crane.turning") : "";
+                g.Label = Loc.T("g.crane.boom") + (st.Length > 0 ? ": " + st : "");
+                g.Value = Mathf.RoundToInt(Mathf.Abs(tc.ShownSlew)) + "°";
+                g.Fill01 = f; g.Low = Loc.T("g.crane.sea"); g.High = Loc.T("g.crane.land");
+                g.Hint = tc.RopeState == TowerCrane.Fray.Snapped ? Loc.T("g.crane.snapped") : Loc.T("g.crane.slewHint");
+                g.ValueAlarm = tc.RopeState == TowerCrane.Fray.Snapped;
+                return true;
+            }
             if (cur is CraneControl cc && cc.ControlRole != CraneControl.Role.Bell && tc != null && tc.IsComplete)
             {
                 float span = Mathf.Max(0.01f, TowerCrane.RopeMax - TowerCrane.RopeMin);

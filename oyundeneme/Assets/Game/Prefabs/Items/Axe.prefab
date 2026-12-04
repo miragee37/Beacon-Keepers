@@ -180,6 +180,11 @@ MonoBehaviour:
   range: 2.5
   strikePoint: {fileID: 4452059017123392712}
   impulse: 6
+  hitStopTime: 0.05
+  hitPunch: 1.6
+  windupAngle: 50
+  followThrough: 14
+  recoilAngle: 22
 --- !u!1001 &2200042892818592658
 PrefabInstance:
   m_ObjectHideFlags: 0

@@ -43,6 +43,7 @@ namespace Fener.UI
         float m_Acc, m_Timer, m_StampT, m_Shake;
         bool m_Impacted, m_SeasonShown;
         Vector2 m_SheetPos; bool m_SheetPosSet;
+        Vector3 m_SplatScale = Vector3.one; bool m_SplatScaleSet; // [v0.15.2 JUICE]
         public bool demo;
         public bool demoIsHost = true;
 
@@ -209,7 +210,16 @@ namespace Fener.UI
             t = Mathf.Clamp01(t);
             float fall = Mathf.Clamp01(t / 0.55f);
             float scale = t < 0.55f ? Mathf.Lerp(2.6f, 0.92f, UIUtil.EaseInCubic(fall)) : Mathf.Lerp(0.92f, 1f, UIUtil.EaseOutBack((t - 0.55f) / 0.45f, 3f));
-            stamp.localScale = new Vector3(scale, scale, 1f);
+            // [v0.15.2 JUICE] vuruş anında damga yayvanlaşıp (squash) geri toplanır; mürekkep lekesi dışa doğru fışkırır
+            float sq = t >= 0.55f ? Mathf.Exp(-10f * (t - 0.55f) / 0.45f) : 0f;
+            if (t >= 1f) sq = 0f;
+            stamp.localScale = new Vector3(scale * (1f + 0.16f * sq), scale * (1f - 0.14f * sq), 1f);
+            if (stampInkSplat != null)
+            {
+                if (!m_SplatScaleSet) { m_SplatScaleSet = true; m_SplatScale = stampInkSplat.rectTransform.localScale; }
+                float burst = t >= 0.55f && t < 1f ? Mathf.LerpUnclamped(0.55f, 1f, UIUtil.EaseOutBack((t - 0.55f) / 0.45f, 2.2f)) : 1f;
+                stampInkSplat.rectTransform.localScale = m_SplatScale * burst;
+            }
             stamp.localRotation = Quaternion.Euler(0, 0, Mathf.Lerp(-24f, -11f, UIUtil.EaseOutCubic(fall)));
             float ink = t < 0.55f ? Mathf.Lerp(0f, 0.35f, fall) : 0.92f;
             Color sc = m_Data.success ? UIColors.StampRed : UIColors.StampRedDark;

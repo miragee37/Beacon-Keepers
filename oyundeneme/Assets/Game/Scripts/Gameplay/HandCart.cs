@@ -55,7 +55,14 @@ namespace Fener.Gameplay
             if (seats != null)
                 for (int i = 0; i < seats.Length; i++)
                     if (seats[i] != null) { seats[i].SetStableKey((long)NetworkObjectId * 8 + i); seats[i].gameObject.SetActive(true); }
-            if (IsServer) { m_LastGood = transform.position; m_HasGood = true; }
+            if (IsServer)
+            {
+                m_LastGood = transform.position; m_HasGood = true;
+                // [v0.15.2] gömülme çözülürken araba bir karede fırlamasın
+                m_Body.maxDepenetrationVelocity = 2.5f;
+                m_Body.maxAngularVelocity = 9f;
+                m_PrevVel = Vector3.zero; m_PrevAng = Vector3.zero; m_HasPrev = false;
+            }
         }
 
         public override void OnNetworkDespawn() { s_All.Remove(this); }
@@ -110,6 +117,7 @@ namespace Fener.Gameplay
         void TeleportServer(Vector3 p, Quaternion r)
         {
             m_Body.linearVelocity = Vector3.zero; m_Body.angularVelocity = Vector3.zero;
+            m_PrevVel = Vector3.zero; m_PrevAng = Vector3.zero; m_HasPrev = false;
             transform.SetPositionAndRotation(p, r); m_Body.position = p; m_Body.rotation = r;
             var nt = GetComponent<Unity.Netcode.Components.NetworkTransform>();
             if (nt != null && nt.IsSpawned) nt.Teleport(p, r, transform.localScale);
@@ -127,10 +135,15 @@ namespace Fener.Gameplay
             if (!IsSpawned || !IsServer) return;
             float dt = Time.fixedDeltaTime;
             ValidatePusher(m_Pusher0, 0); ValidatePusher(m_Pusher1, 1);
+            LimitVelocityJump();
+            m_LoadTimer -= dt;
+            if (m_LoadTimer <= 0f) { m_LoadTimer = 0.25f; m_LoadMass = MeasureLoadServer(); }
             int n = PusherCount;
             if (!m_Tipped.Value && n > 0)
             {
-                float maxF = (n >= 2 ? 1f : 0.55f) * m_Body.mass * 14f;
+                // [v0.15.2] sap yayı arabanın + kasadaki yükün kütlesiyle ölçeklenir (45 kg varil gelince sap "boşalmasın"/salınmasın)
+                float effMass = m_Body.mass + Mathf.Min(m_LoadMass, m_Body.mass * 1.5f);
+                float maxF = (n >= 2 ? 1f : 0.55f) * effMass * 14f;
                 for (int h = 0; h < 2; h++)
                 {
                     var pc = PlayerController.Get(PusherOf(h));
@@ -140,7 +153,7 @@ namespace Fener.Gameplay
                     Vector3 target = pc.transform.position + fwd * 0.55f + side + Vector3.up * 0.85f;
                     Vector3 gp = grips[h].position;
                     Vector3 gv = m_Body.GetPointVelocity(gp);
-                    Vector3 f = ((target - gp) * gripSpring - gv * gripDamper) * m_Body.mass * 0.5f;
+                    Vector3 f = ((target - gp) * gripSpring - gv * gripDamper) * effMass * 0.5f;
                     f = Vector3.ClampMagnitude(f, maxF);
                     m_Body.AddForceAtPosition(f, gp, ForceMode.Force);
                 }
@@ -162,6 +175,37 @@ namespace Fener.Gameplay
                 m_TipTimer += dt;
                 if (upDot > 0.9f && m_TipTimer > 1.5f) m_Tipped.Value = false; // kendiliğinden düzeldi
             }
+            m_PrevVel = m_Body.linearVelocity; m_PrevAng = m_Body.angularVelocity; m_HasPrev = true;
+        }
+
+        // [v0.15.2 FIRLAMA FIX] tek fizik adımında ani hız KAZANCI sınırı (devrik değilken). Sap kuvvetleri adım başına ≤~1.4 m/sn
+        // değiştirir; bundan büyük ani hızlanma = gömülme çözümü / kinematik itme → arabayı fırlatmasın. Yavaşlama (duvara çarpma) serbest.
+        const float MaxDvStep = 2.5f, MaxDwStep = 3f;
+        Vector3 m_PrevVel, m_PrevAng; bool m_HasPrev;
+        float m_LoadMass, m_LoadTimer;
+
+        void LimitVelocityJump()
+        {
+            if (m_Tipped.Value || !m_HasPrev || m_Body.isKinematic) return;
+            Vector3 v = m_Body.linearVelocity, d = v - m_PrevVel;
+            if (d.magnitude > MaxDvStep && v.magnitude > m_PrevVel.magnitude + 0.5f)
+                m_Body.linearVelocity = m_PrevVel + d.normalized * MaxDvStep;
+            Vector3 w = m_Body.angularVelocity, dw = w - m_PrevAng;
+            if (dw.magnitude > MaxDwStep && w.magnitude > m_PrevAng.magnitude + 0.5f)
+                m_Body.angularVelocity = m_PrevAng + dw.normalized * MaxDwStep;
+        }
+
+        /// <summary>SUNUCU: kasada duran (tutulmayan) eşyaların toplam kütlesi.</summary>
+        float MeasureLoadServer()
+        {
+            float sum = 0f;
+            foreach (var g in Grabbable.All)
+            {
+                if (g == null || !g.IsSpawned || g.IsHeld || g.Body == null || g.IsExternallyControlled) continue;
+                Vector3 l = transform.InverseTransformPoint(g.Body.worldCenterOfMass);
+                if (Mathf.Abs(l.x) < 0.62f && Mathf.Abs(l.z) < 0.8f && l.y > 0.45f && l.y < 2.2f) sum += g.Mass;
+            }
+            return sum;
         }
 
         void ValidatePusher(NetworkVariable<ulong> v, int h)
@@ -178,6 +222,17 @@ namespace Fener.Gameplay
             if (!IsSpawned || !IsServer) return;
             float dv = c.impulse.magnitude / Mathf.Max(1f, m_Body.mass);
             if (dv < bumpThreshold) return;
+            // [v0.15.2 FIRLAMA FIX] kasaya konan/düşen EŞYA "sabit engel" değildir: yerleştirme tween'inde eşya kinematikti → "sert çarpma"
+            // sayılıp araba DEVRİLİYOR (yukarı fırlatma + kasadakileri saçma), sap tutanlar düşüyordu. Eşya çarpması asla devirmez;
+            // yerleştirilmekte olan eşya binenleri de düşürmez.
+            var item = c.rigidbody != null ? c.rigidbody.GetComponent<Grabbable>() : c.collider.GetComponentInParent<Grabbable>();
+            if (item != null)
+            {
+                if (item.IsBeingPlaced || item.IsExternallyControlled || dv < bumpThreshold * 1.5f) return;
+                EjectRidersServer(c.impulse.normalized * Mathf.Min(dv, 4f));
+                Sfx.PlayNet("impact_wood", c.GetContact(0).point);
+                return;
+            }
             bool hard = (c.rigidbody == null || c.rigidbody.isKinematic) && c.collider.GetComponentInParent<PlayerController>() == null;
             EjectRidersServer(c.impulse.normalized * Mathf.Min(dv, 6f));
             Sfx.PlayNet("impact_wood", c.GetContact(0).point);

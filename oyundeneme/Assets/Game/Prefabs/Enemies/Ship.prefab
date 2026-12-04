@@ -239,8 +239,8 @@ MonoBehaviour:
   - {fileID: 1900987703203737110}
   - {fileID: 130973328715523565}
   - {fileID: 2332135621391903214}
-  - {fileID: 8501471739319604524}
-  - {fileID: 5989135540914593146}
+  - {fileID: 8590014577412492336}
+  - {fileID: 5310195300698226917}
   - {fileID: 1685824840941277905}
   mailOnlyLights:
   - {fileID: 4931623305324252842}
@@ -439,7 +439,7 @@ Light:
   m_LightUnit: 1
   m_LuxAtDistance: 1
   m_EnableSpotReflector: 1
---- !u!1 &5989135540914593146
+--- !u!1 &5310195300698226917
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -447,8 +447,8 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 4277032472870410250}
-  - component: {fileID: 2926161321029702163}
+  - component: {fileID: 6896002505177270600}
+  - component: {fileID: 3345193960295935790}
   m_Layer: 0
   m_Name: NavLight_Starboard
   m_TagString: Untagged
@@ -456,13 +456,13 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &4277032472870410250
+--- !u!4 &6896002505177270600
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5989135540914593146}
+  m_GameObject: {fileID: 5310195300698226917}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 7.12448, y: 17.926802, z: 12.880001}
@@ -471,13 +471,13 @@ Transform:
   m_Children: []
   m_Father: {fileID: 7491941860602985620}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!108 &2926161321029702163
+--- !u!108 &3345193960295935790
 Light:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5989135540914593146}
+  m_GameObject: {fileID: 5310195300698226917}
   m_Enabled: 1
   serializedVersion: 12
   m_Type: 2
@@ -536,7 +536,7 @@ Light:
   m_LightUnit: 1
   m_LuxAtDistance: 1
   m_EnableSpotReflector: 1
---- !u!1 &8501471739319604524
+--- !u!1 &8590014577412492336
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -544,8 +544,8 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 5075517500429894767}
-  - component: {fileID: 3454244017442182085}
+  - component: {fileID: 4617803135147528334}
+  - component: {fileID: 6966685107190111192}
   m_Layer: 0
   m_Name: NavLight_Port
   m_TagString: Untagged
@@ -553,13 +553,13 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &5075517500429894767
+--- !u!4 &4617803135147528334
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8501471739319604524}
+  m_GameObject: {fileID: 8590014577412492336}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: -7.12448, y: 17.926802, z: 12.880001}
@@ -568,13 +568,13 @@ Transform:
   m_Children: []
   m_Father: {fileID: 7491941860602985620}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!108 &3454244017442182085
+--- !u!108 &6966685107190111192
 Light:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8501471739319604524}
+  m_GameObject: {fileID: 8590014577412492336}
   m_Enabled: 1
   serializedVersion: 12
   m_Type: 2
@@ -761,10 +761,10 @@ PrefabInstance:
     m_AddedGameObjects:
     - targetCorrespondingSourceObject: {fileID: 4711956846357989864, guid: 16c679234ad2c4947af3449eed1d71d8, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 5075517500429894767}
+      addedObject: {fileID: 4617803135147528334}
     - targetCorrespondingSourceObject: {fileID: 4711956846357989864, guid: 16c679234ad2c4947af3449eed1d71d8, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 4277032472870410250}
+      addedObject: {fileID: 6896002505177270600}
     - targetCorrespondingSourceObject: {fileID: 4711956846357989864, guid: 16c679234ad2c4947af3449eed1d71d8, type: 3}
       insertIndex: -1
       addedObject: {fileID: 6582911934755235551}

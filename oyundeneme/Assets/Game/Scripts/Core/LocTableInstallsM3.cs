@@ -39,7 +39,15 @@ namespace Fener.Core
             // ---- kule vinci
             A("crane.raise", "Vinci çevir: sepeti çek ({0}/{1} el)", "Turn the winch: haul up ({0}/{1} hands)");
             A("crane.lower", "Freni bırak: sepeti indir", "Ease the brake: lower the basket");
-            A("crane.atTop", "Sepet yukarıda, mandalda.", "Basket is up and latched.");
+            A("crane.atTop", "Sepet yukarıda, mandalda. Çarkla bomu çevir.", "Basket is up and latched. Swing the boom with the wheel.");
+            // [0.15.2] döndürme çarkı
+            A("crane.slewLand", "Bomu karaya çevir", "Swing the boom inland");
+            A("crane.slewSea", "Bomu kumsala çevir", "Swing the boom out over the beach");
+            A("crane.slewAtLand", "Bom karada. Tamburdan sepeti iskeleye indir.", "Boom is over land. Lower the basket onto the deck at the winch.");
+            A("crane.slewAtSea", "Bom kumsalın üstünde.", "Boom is out over the beach.");
+            A("crane.slewNeedTop", "Önce sepeti en üste çek (tambur), sonra çevir.", "Haul the basket all the way up first (winch), then swing.");
+            A("crane.lowerNeedEnd", "Bom dönerken sepet inmez. Önce bir uca çevir.", "Can't lower mid-swing. Swing the boom to one end first.");
+            A("crane.atLand", "Sepet aşağıda, kara iskelesinde.", "Basket is down on the landing deck.");
             A("crane.atBottom", "Sepet aşağıda, kumsalda.", "Basket is down on the beach.");
             A("crane.bell", "[E] Zili çal: yukarıya haber ver", "[E] Ring the bell: tell them up top");
             A("crane.bellToast", "{0} vinç zilini çaldı. Yukarıdakiler, çevirin.", "{0} rang the crane bell. Whoever's up top, start winding.");

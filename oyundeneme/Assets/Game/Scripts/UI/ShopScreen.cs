@@ -23,6 +23,8 @@ namespace Fener.UI
         public Text reason;
         [NonSerialized] public float stampT = -1f;
         [NonSerialized] public UpgradeType upgrade;
+        [NonSerialized] public float punchT = -1f; // [v0.15.2 JUICE] satın alınca kart zıplar
+        [NonSerialized] public Vector3 baseScale; [NonSerialized] public bool baseSet;
     }
 
     /// <summary>[GDD 2b] Kurulum bloğu: ikon, ad, açıklama, "x/y takılı", çift etiketi, parça satırları, KURULDU damgası.</summary>
@@ -54,6 +56,8 @@ namespace Fener.UI
         public BrassButton buyButton;
         public Text reason;
         [Tooltip("Önizleme: sahip olunan (takılı + bekleyen)")] public int demoOwned;
+        [NonSerialized] public float punchT = -1f; // [v0.15.2 JUICE] ısmarlayınca satır zıplar
+        [NonSerialized] public Vector3 baseScale; [NonSerialized] public bool baseSet;
     }
 
     /// <summary>[M3 UI] Kâğıt dizin sekmesi.</summary>
@@ -261,6 +265,72 @@ namespace Fener.UI
             m_FeedbackTimer = ok ? 4f : 3f;
             if (!ok) m_Shake = 1f;
             else if (Application.isPlaying) UISound.Stamp();
+            if (ok)
+            {
+                m_FeedbackPop = 0f;
+                if (kits != null)
+                    foreach (var k in kits)
+                        if (k != null && k.id == id && k.partRows != null)
+                            foreach (var p in k.partRows) if (p != null && p.part == part) p.punchT = 0f;
+            }
+        }
+
+        // ---------------------------------------------------------------- [v0.15.2 JUICE] kasa sayarak azalır + "-120" pop'u, satın alınan kart/satır zıplar
+        float m_ShownMoney = -1f; int m_MoneyInt = int.MinValue, m_MoneyPrev = int.MinValue;
+        Text m_MoneyDelta; float m_MoneyDeltaT = -1f; Vector2 m_MoneyDeltaBase; Vector3 m_MoneyScale = Vector3.one; bool m_MoneyScaleSet; float m_MoneyPunch;
+        float m_FeedbackPop = -1f;
+
+        void StepMoney(float dt, int money)
+        {
+            if (moneyText == null) return;
+            if (!m_MoneyScaleSet) { m_MoneyScaleSet = true; m_MoneyScale = moneyText.rectTransform.localScale; }
+            bool live = Application.isPlaying && IsOpen;
+            if (m_ShownMoney < 0f || !live) { m_ShownMoney = money; m_MoneyPrev = money; }
+            if (money != m_MoneyPrev)
+            {
+                int d = money - m_MoneyPrev; m_MoneyPrev = money;
+                m_MoneyPunch = 1f;
+                if (m_MoneyDelta == null)
+                {
+                    m_MoneyDelta = Instantiate(moneyText, moneyText.transform.parent);
+                    m_MoneyDelta.name = "MoneyDelta"; m_MoneyDelta.raycastTarget = false;
+                    m_MoneyDelta.horizontalOverflow = HorizontalWrapMode.Overflow;
+                    m_MoneyDeltaBase = moneyText.rectTransform.anchoredPosition + new Vector2(0f, -moneyText.rectTransform.rect.height * 0.8f - 4f);
+                }
+                m_MoneyDelta.text = (d > 0 ? "+" : "") + UIStrings.Akce(d);
+                m_MoneyDelta.color = d > 0 ? UIColors.GoodInk : UIColors.StampRed;
+                m_MoneyDeltaT = 0f; UIUtil.SetActive(m_MoneyDelta, true);
+            }
+            float diff = money - m_ShownMoney;
+            m_ShownMoney = Mathf.MoveTowards(m_ShownMoney, money, Mathf.Max(Mathf.Abs(diff) * 5f, 30f) * dt);
+            int shown = Mathf.RoundToInt(m_ShownMoney);
+            if (shown != m_MoneyInt || !live) { m_MoneyInt = shown; moneyText.text = UIStrings.Akce(shown); }
+            m_MoneyPunch = Mathf.MoveTowards(m_MoneyPunch, 0f, dt * 3f);
+            float s = 1f + UIUtil.EaseOutCubic(m_MoneyPunch) * 0.14f;
+            moneyText.rectTransform.localScale = m_MoneyScale * s;
+            if (m_MoneyDelta != null)
+            {
+                if (m_MoneyDeltaT < 0f) UIUtil.SetActive(m_MoneyDelta, false);
+                else
+                {
+                    m_MoneyDeltaT += dt;
+                    float u = Mathf.Clamp01(m_MoneyDeltaT / 1.3f);
+                    m_MoneyDelta.rectTransform.anchoredPosition = m_MoneyDeltaBase + new Vector2(0f, -UIUtil.EaseOutCubic(u) * 22f);
+                    float pop = m_MoneyDeltaT < 0.25f ? Mathf.LerpUnclamped(0.4f, 1f, UIUtil.EaseOutBack(m_MoneyDeltaT / 0.25f, 3f)) : 1f;
+                    m_MoneyDelta.rectTransform.localScale = m_MoneyScale * pop;
+                    UIUtil.SetAlpha(m_MoneyDelta, u < 0.6f ? 1f : 1f - (u - 0.6f) / 0.4f);
+                    if (u >= 1f) { m_MoneyDeltaT = -1f; UIUtil.SetActive(m_MoneyDelta, false); }
+                }
+            }
+        }
+
+        /// <summary>Kart/satır "zıplama" ölçeği (t sn; 0.5 sn sonra -1 = bitti).</summary>
+        static float PunchScale(ref float t, float dt)
+        {
+            if (t < 0f) return 1f;
+            t += dt;
+            if (t > 0.5f) { t = -1f; return 1f; }
+            return 1f + 0.07f * Mathf.Exp(-7f * t) * Mathf.Sin(t * 24f + 0.6f) / 0.56f;
         }
 
         void StepKits(float dt, int money)
@@ -296,6 +366,7 @@ namespace Fener.UI
                     foreach (var p in k.partRows)
                     {
                         if (p == null || p.root == null || !p.root.gameObject.activeSelf) continue;
+                        if (p.punchT >= 0f) { if (!p.baseSet) { p.baseSet = true; p.baseScale = p.root.localScale; } p.root.localScale = p.baseScale * PunchScale(ref p.punchT, dt); }
                         int price = StationCatalog.PartPrice(p.part);
                         int need, owned; StationManager.PartBlock blk;
                         if (demo)
@@ -355,7 +426,8 @@ namespace Fener.UI
             if (cards == null) return;
             if (ok)
             {
-                foreach (var c in cards) if (c.upgrade == u) { c.stampT = 0f; UISound.Stamp(); }
+                foreach (var c in cards) if (c.upgrade == u) { c.stampT = 0f; c.punchT = 0f; UISound.Stamp(); }
+                m_FeedbackPop = 0f;
                 if (demo) demoOwnedMask |= 1 << (int)u;
             }
             else
@@ -375,11 +447,12 @@ namespace Fener.UI
             if (m_Shop == null && !demo) m_Shop = Shop.Instance;
             var s = skin != null ? skin : UISkin.Current;
             int money = Money;
-            if (moneyText != null) moneyText.text = UIStrings.Akce(money);
+            StepMoney(dt, money); // [v0.15.2 JUICE] (eskiden: moneyText.text = Akce(money) her kare)
             if (cards != null && m_Tab == 0)
                 foreach (var c in cards)
                 {
                     if (c == null || c.root == null) continue;
+                    if (c.punchT >= 0f) { if (!c.baseSet) { c.baseSet = true; c.baseScale = c.root.localScale; } c.root.localScale = c.baseScale * PunchScale(ref c.punchT, dt); }
                     var u = c.upgrade;
                     if (c.title != null) c.title.text = UpgradeCatalog.Name(u);
                     if (c.description != null) c.description.text = UpgradeCatalog.Description(u);
@@ -413,6 +486,14 @@ namespace Fener.UI
                 m_Shake = Mathf.MoveTowards(m_Shake, 0f, dt * 3f);
                 var rt = feedback.rectTransform;
                 rt.localRotation = Quaternion.Euler(0, 0, Mathf.Sin(Time.unscaledTime * 50f) * m_Shake * 2f);
+                // [v0.15.2 JUICE] başarılı alım: teşekkür satırı küçükten yaylanarak belirir
+                if (m_FeedbackPop >= 0f)
+                {
+                    m_FeedbackPop += dt;
+                    float ps = m_FeedbackPop < 0.35f ? Mathf.LerpUnclamped(0.6f, 1f, UIUtil.EaseOutBack(m_FeedbackPop / 0.35f, 3f)) : 1f;
+                    rt.localScale = new Vector3(ps, ps, 1f);
+                    if (m_FeedbackPop >= 0.35f) { m_FeedbackPop = -1f; rt.localScale = Vector3.one; }
+                }
             }
         }
     }

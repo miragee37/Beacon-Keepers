@@ -16,7 +16,7 @@ namespace Fener.Core
         public const float DefaultMaster = 0.8f;
 
         static bool s_Loaded;
-        static float s_MouseSensitivity, s_Fov, s_Master, s_Sfx, s_Voice, s_Music, s_MicThreshold;
+        static float s_MouseSensitivity, s_Fov, s_Master, s_Sfx, s_Voice, s_Music, s_MicThreshold, s_CamShake;
         static string s_MicDevice;
         static bool s_PushToTalk, s_HeadBob, s_Fullscreen, s_InvertY, s_Hints, s_DestMarkers;
         static int s_ResW, s_ResH;
@@ -36,6 +36,7 @@ namespace Fener.Core
             s_PushToTalk = PlayerPrefs.GetInt(P + "ptt", 1) == 1;
             s_MicThreshold = PlayerPrefs.GetFloat(P + "micThreshold", 0.02f);
             s_HeadBob = PlayerPrefs.GetInt(P + "headBob", 1) == 1;
+            s_CamShake = Mathf.Clamp01(PlayerPrefs.GetFloat(P + "camShake", 1f));
             s_Hints = PlayerPrefs.GetInt(P + "hints", 1) == 1;
             s_DestMarkers = PlayerPrefs.GetInt(P + "destMarkers", 1) == 1;
             s_Fullscreen = PlayerPrefs.GetInt(P + "fullscreen", 0) == 1; // [QA FIX] ilk açılış: pencere 1600x900 (PlayerSettings ile aynı)
@@ -68,6 +69,9 @@ namespace Fener.Core
         /// <summary>Açık mikrofon eşiği (RMS, 0.001 – 0.3).</summary>
         public static float MicThreshold { get { EnsureLoaded(); return s_MicThreshold; } set => SetF(ref s_MicThreshold, Mathf.Clamp(value, 0.001f, 0.3f), "micThreshold"); }
         public static bool HeadBob { get { EnsureLoaded(); return s_HeadBob; } set => SetB(ref s_HeadBob, value, "headBob"); }
+        /// <summary>[v0.15.2 JUICE] Kamera sarsıntısı şiddeti (0 = kapalı … 1 = tam, varsayılan 1). Mide bulantısı hassasiyeti için;
+        /// CameraShake (travma), vuruş dürtmesi ve iniş çökmesi bununla çarpılır. UI: Ayarlar → "Kamera sarsıntısı" (kaydırıcı/aç-kapa).</summary>
+        public static float CameraShake { get { EnsureLoaded(); return s_CamShake; } set => SetF(ref s_CamShake, Mathf.Clamp01(value), "camShake"); }
         /// <summary>[POLISH] İpuçları: ilk gece rehberi (Ayarlar → Kontrol). Varsayılan açık.</summary>
         public static bool Hints { get { EnsureLoaded(); return s_Hints; } set => SetB(ref s_Hints, value, "hints"); }
         /// <summary>[POLISH] Bağlama duyarlı hedef işaretleri (elde eşya → sandık, bidon → yakıt ağzı, boş → arıza). Varsayılan açık.</summary>
@@ -102,7 +106,7 @@ namespace Fener.Core
 
         public static void ResetToDefaults()
         {
-            foreach (var k in new[] { "mouseSens", "invertY", "fov", "volMaster", "volSfx", "volVoice", "volMusic", "micDevice", "ptt", "micThreshold", "headBob", "hints", "destMarkers", "fullscreen", "resW", "resH" })
+            foreach (var k in new[] { "mouseSens", "invertY", "fov", "volMaster", "volSfx", "volVoice", "volMusic", "micDevice", "ptt", "micThreshold", "headBob", "camShake", "hints", "destMarkers", "fullscreen", "resW", "resH" })
                 PlayerPrefs.DeleteKey(P + k);
             s_Loaded = false;
             EnsureLoaded();
