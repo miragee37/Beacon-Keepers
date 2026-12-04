@@ -526,6 +526,7 @@ namespace Fener.DebugTools
             else
             {
                 int before = nm.NightEarnings;
+                var valG = val.Grabbable; // [v0.15.5] teslim sonrası "havada kalma" kontrolü için
                 Log($"eşya hedefi: {val.Grabbable.DisplayName} ({val.Value} akçe) @ {val.transform.position}");
                 yield return Go(val.transform.position, 1.4f, 60f, true, "eşyaya");
                 yield return GrabTarget(val.Grabbable);
@@ -541,6 +542,7 @@ namespace Fener.DebugTools
                 yield return WaitFor(() => nm.NightEarnings > before, 6f);
                 if (nm.NightEarnings > before) Ok($"TESLİM: kazanç {before} → {nm.NightEarnings}");
                 else Fail($"teslim edilmedi (kazanç {nm.NightEarnings}, eşya {(val != null && val.IsSpawned ? val.transform.position.ToString() : "yok")})");
+                yield return CheckNotStuckAfterRelease(valG, "teslim");
                 yield return Shot("delivered");
             }
 

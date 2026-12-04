@@ -6,8 +6,10 @@
 //     Sığmayan talep kuyruğa girer (öncelik, sonra yaş sırası); maxWait sn içinde başlayamazsa düşer (onDropped).
 //   EventDirector.TryInstant(kind, allowInFinal) → anlık tehlikeler (şimşek, dev dalga): kuyruk yok, slot tutmaz, sakin pencere açmaz.
 //   EventDirector.CanStart(size) → bilgi amaçlı.
-// Kurallar: (a) aynı anda en fazla 1 BÜYÜK + 1 KÜÇÜK talep; (b) bir talep bitince aynı türde 45–90 sn SAKİN PENCERE (solo 90'a, 4 kişi
-// 45'e yakın), diğer türe kısa ara (crossGap); iki talep aynı anda patlamaz (startGap); (d) posta gemisi geçişinden önceki 120 sn
+// Kurallar ([TEMPO 0.15.5], değerler GameBalance "Olay yönetmeni" başlığında): (a) aynı anda 1 BÜYÜK + N KÜÇÜK (1–2P: 2, 3–4P: 3),
+// toplam en çok tempoMaxConcurrent (3); küçük işler (arıza, telgraf, kurulum uyarısı) büyük olay sürerken de gelir; (b) BÜYÜK olay bitince
+// yeni BÜYÜK olaya 20–60 sn sakin pencere (solo 50, 4P 30), küçük iş bitince küçüklere kısa ara (solo 15 → 4P 6 sn), diğer türe crossGap;
+// iki talep aynı anda patlamaz (startGap); kurulum uyarısı slotu ≤ tempoInstallWarningHold sn tutar; (d) posta gemisi geçişinden önceki 120 sn
 // + geçiş penceresi boyunca yeni talep açılmaz (allowInFinal hariç); (f) kuyruk. Talep "takılı kalırsa" maxRun sn sonra slot boşalır.
 // Test/zorla-başlat: sistemlerin Debug*/TriggerServer yolları yönetmeni ATLAR; ayrıca EventDirector.Bypass = true her talebi anında başlatır.
 // Yönetmen yoksa / sunucu değilse Request start()'ı doğrudan çağırır (eski davranış).
@@ -57,14 +59,9 @@ namespace Fener.Gameplay
         /// <summary>[PLAYGROUND] true iken (Bypass değilse) hiçbir talep/anlık tehlike başlamaz: olaylar yalnız elle (zorla yollar).</summary>
         public static bool Suppress;
 
-        [Header("Sakin pencere (aynı tür)")]
-        [Tooltip("Solo oyuncuda sakin pencere (sn)")] [SerializeField] float calmSolo = 90f;
-        [Tooltip("4 oyuncuda sakin pencere (sn)")] [SerializeField] float calmFull = 45f;
-        [Tooltip("Sakin pencereye ± oynama (sn); sonuç 45..90'a kırpılır")] [SerializeField] float calmJitter = 10f;
-        [Tooltip("Sakin pencere alt/üst sınır (sn)")] [SerializeField] Vector2 calmClamp = new Vector2(45f, 90f);
+        // [TEMPO 0.15.5] sakin pencere / aralar / slot sayıları artık GameBalance "[TEMPO 0.15.5] Olay yönetmeni" başlığında (tek yer).
+        // Eski: aynı türde 45–90 sn sakin pencere (KÜÇÜK dahil), tek küçük slot, crossGap/startGap 20 sn, telgraf BÜYÜK → "boş dolaşma".
         [Header("Aralar")]
-        [Tooltip("Bir talep bitince DİĞER türün beklemesi (sn)")] [SerializeField] float crossGap = 20f;
-        [Tooltip("İki talebin başlangıçları arası en az (sn) — aynı anda patlamasın")] [SerializeField] float startGap = 20f;
         [Tooltip("İki anlık tehlike (şimşek/dev dalga) arası en az (sn)")] [SerializeField] float instantGap = 25f;
         [Tooltip("Bir talep başladıktan sonra anlık tehlike için bekleme (sn)")] [SerializeField] float instantAfterStart = 12f;
         [Header("Final")]
@@ -76,13 +73,17 @@ namespace Fener.Gameplay
         [Tooltip("Şafağa bu kadar sn kala kuyruk boşaltılır (yeni talep yok)")] [SerializeField] float noneBeforeDawn = 30f;
 
         readonly List<EventTicket> m_Queue = new List<EventTicket>();
-        EventTicket m_Big, m_Small;
+        EventTicket m_Big;
+        readonly List<EventTicket> m_Small = new List<EventTicket>(); // [TEMPO 0.15.5] birden çok küçük slot (oyuncu sayısıyla)
         float m_BigFreeAt, m_SmallFreeAt, m_LastStart = -999f, m_LastInstant = -999f;
         float m_Now;
 
         // ---------------------------------------------------------------- bilgi
         public EventTicket RunningBig => m_Big;
-        public EventTicket RunningSmall => m_Small;
+        public EventTicket RunningSmall => m_Small.Count > 0 ? m_Small[0] : null;
+        public int RunningSmallCount => m_Small.Count;
+        /// <summary>[TEMPO] Şu an yönetmen slotunda çalışan iş sayısı (büyük + küçük).</summary>
+        public int RunningCount => (m_Big != null ? 1 : 0) + m_Small.Count;
         public int QueuedCount => m_Queue.Count;
         /// <summary>Şu an final öncesi sessizlikte mi?</summary>
         public static bool InFinalQuiet => Instance != null && Instance.ComputeFinalQuiet();
@@ -119,16 +120,44 @@ namespace Fener.Gameplay
             NightManager.OnRunResetServer -= HandleReset;
         }
 
-        void HandleNightEnded(bool success) => HandleReset();
+        void HandleNightEnded(bool success) { LogTempoSummary(); HandleReset(); }
 
         void HandleReset()
         {
             foreach (var t in m_Queue) t.State = EventTicket.TicketState.Dropped;
             m_Queue.Clear();
             if (m_Big != null) m_Big.State = EventTicket.TicketState.Done;
-            if (m_Small != null) m_Small.State = EventTicket.TicketState.Done;
-            m_Big = m_Small = null;
+            foreach (var s in m_Small) if (s != null) s.State = EventTicket.TicketState.Done;
+            m_Big = null; m_Small.Clear();
             m_BigFreeAt = m_SmallFreeAt = 0f; m_LastStart = -999f; m_LastInstant = -999f;
+            s_TempoStarts.Clear();
+        }
+
+        // ---------------------------------------------------------------- [TEMPO 0.15.5] ölçüm kancası (host log'u)
+        static readonly List<float> s_TempoStarts = new List<float>();
+
+        /// <summary>SUNUCU: bir "yapılacak iş" başladı → `[FENER] TEMPO: t=… olay=… (aktif N)`. Yönetmen dışı işler (bonus gemi,
+        /// posta gemisi uyarısı) de buradan yazar. Gece özetinde sayılır.</summary>
+        public static void LogTempo(string what)
+        {
+            if (!IsServer) return;
+            var nm = NightManager.Instance;
+            if (nm == null || !nm.IsNight) return;
+            float t = nm.NightElapsed;
+            s_TempoStarts.Add(t);
+            int active = Instance != null ? Instance.RunningCount : 0;
+            Debug.Log($"[FENER] TEMPO: t={t:F0} olay={what} (aktif {active})");
+        }
+
+        void LogTempoSummary()
+        {
+            if (s_TempoStarts.Count == 0) { Debug.Log("[FENER] TEMPO ÖZET: iş 0"); return; }
+            s_TempoStarts.Sort();
+            float sum = 0f, max = 0f;
+            for (int i = 1; i < s_TempoStarts.Count; i++) { float g = s_TempoStarts[i] - s_TempoStarts[i - 1]; sum += g; if (g > max) max = g; }
+            int n = s_TempoStarts.Count;
+            float avg = n > 1 ? sum / (n - 1) : 0f;
+            Debug.Log($"[FENER] TEMPO ÖZET: iş {n}, ilk t={s_TempoStarts[0]:F0}, ort boşluk {avg:F0} sn, en uzun {max:F0} sn");
         }
 
         // ---------------------------------------------------------------- API
@@ -155,6 +184,8 @@ namespace Fener.Gameplay
                 return t;
             }
             t.maxRun = maxRun > 0f ? maxRun : d.defaultMaxRun;
+            // [TEMPO 0.15.5] kurulum uyarısı (yağ/yay/halat/tıkanma/boru) uyarıyı verdikten sonra slotu uzun tutmasın (iş sürer, slot boşalır)
+            if (kind == EventKind.InstallWarning) t.maxRun = Mathf.Min(t.maxRun, Mathf.Max(10f, GameBalance.Current.tempoInstallWarningHold));
             t.queuedAt = d.m_Now;
             if (d.Allowed(t) && !d.HasHigherQueued(t)) { d.Begin(t); return t; }
             if (maxWait <= 0f) { t.State = EventTicket.TicketState.Dropped; return t; }
@@ -256,14 +287,20 @@ namespace Fener.Gameplay
             return false;
         }
 
+        static int PlayerCount { get { var nm = NightManager.Instance; return nm != null ? Mathf.Max(1, nm.PlayerCount) : 1; } }
+
         bool Allowed(EventTicket t)
         {
             var nm = NightManager.Instance;
+            var b = GameBalance.Current;
             if (nm != null && nm.IsNight && nm.SecondsUntilDawn < noneBeforeDawn) return false;
             if (!t.allowInFinal && ComputeFinalQuiet()) return false;
-            if (m_Now - m_LastStart < startGap) return false;
+            if (m_Now - m_LastStart < b.tempoStartGap) return false;
+            // [TEMPO 0.15.5] toplam yığılma sınırı (büyük + küçük): kaos ama boğulma değil
+            if (t.Size != EventSize.Instant && RunningCount >= Mathf.Max(1, b.tempoMaxConcurrent)) return false;
             if (t.Size == EventSize.Big) return m_Big == null && m_Now >= m_BigFreeAt;
-            if (t.Size == EventSize.Small) return m_Small == null && m_Now >= m_SmallFreeAt;
+            // [TEMPO 0.15.5] küçük işler büyük olay sürerken de gelir; slot sayısı oyuncu sayısıyla artar
+            if (t.Size == EventSize.Small) return m_Small.Count < b.TempoSmallSlots(PlayerCount) && m_Now >= m_SmallFreeAt;
             return true;
         }
 
@@ -283,8 +320,9 @@ namespace Fener.Gameplay
             m_LastStart = m_Now;
             // zorla başlayan da slotu tutar (doluysa eskisinin üstüne yazmaz: eskisi kendi bitişini bekler)
             if (t.Size == EventSize.Big) { if (m_Big == null || !forced) m_Big = t; }
-            else if (t.Size == EventSize.Small) { if (m_Small == null || !forced) m_Small = t; }
+            else if (t.Size == EventSize.Small) { if (!forced || m_Small.Count < GameBalance.Current.TempoSmallSlots(PlayerCount)) m_Small.Add(t); }
             Debug.Log($"[FENER] Olay yönetmeni: {t.Kind} ({t.Size}) BAŞLADI{(forced ? " (zorla)" : "")} @ {m_Now:F0}");
+            LogTempo(t.Kind.ToString());
         }
 
         internal void EndInternal(EventTicket t)
@@ -292,29 +330,38 @@ namespace Fener.Gameplay
             if (t == null || t.IsFinished) return;
             if (t.IsQueued) { m_Queue.Remove(t); t.State = EventTicket.TicketState.Dropped; return; }
             t.State = EventTicket.TicketState.Done;
-            float calm = CalmSeconds();
+            var b = GameBalance.Current;
+            float calm = 0f;
             if (t == m_Big)
             {
+                // [TEMPO 0.15.5] sakin pencere yalnız BÜYÜK olaydan sonra yeni BÜYÜK olaya (nefes); küçük işlere kısa ara
+                calm = BigCalmSeconds();
                 m_Big = null;
                 m_BigFreeAt = Mathf.Max(m_BigFreeAt, m_Now + calm);
-                m_SmallFreeAt = Mathf.Max(m_SmallFreeAt, m_Now + crossGap);
+                m_SmallFreeAt = Mathf.Max(m_SmallFreeAt, m_Now + b.tempoCrossGap);
             }
-            else if (t == m_Small)
+            else if (m_Small.Remove(t))
             {
-                m_Small = null;
+                calm = SmallGapSeconds();
                 m_SmallFreeAt = Mathf.Max(m_SmallFreeAt, m_Now + calm);
-                m_BigFreeAt = Mathf.Max(m_BigFreeAt, m_Now + crossGap);
+                m_BigFreeAt = Mathf.Max(m_BigFreeAt, m_Now + b.tempoCrossGap);
             }
-            Debug.Log($"[FENER] Olay yönetmeni: {t.Kind} ({t.Size}) bitti → {calm:F0} sn sakin pencere");
+            Debug.Log($"[FENER] Olay yönetmeni: {t.Kind} ({t.Size}) bitti → {calm:F0} sn ara");
         }
 
-        float CalmSeconds()
+        static float PlayerLerp01 => Mathf.Clamp01((PlayerCount - 1) / 3f);
+
+        float BigCalmSeconds()
         {
-            var nm = NightManager.Instance;
-            int pc = nm != null ? nm.PlayerCount : 1;
-            float k = Mathf.Clamp01((pc - 1) / 3f);
-            float c = Mathf.Lerp(calmSolo, calmFull, k) + UnityEngine.Random.Range(-calmJitter, calmJitter);
-            return Mathf.Clamp(c, calmClamp.x, calmClamp.y);
+            var b = GameBalance.Current;
+            float c = Mathf.Lerp(b.tempoBigCalmSolo, b.tempoBigCalmFull, PlayerLerp01) + UnityEngine.Random.Range(-b.tempoBigCalmJitter, b.tempoBigCalmJitter);
+            return Mathf.Clamp(c, b.tempoBigCalmClamp.x, Mathf.Max(b.tempoBigCalmClamp.x, b.tempoBigCalmClamp.y));
+        }
+
+        float SmallGapSeconds()
+        {
+            var b = GameBalance.Current;
+            return Mathf.Max(0f, Mathf.Lerp(b.tempoSmallGapSolo, b.tempoSmallGapFull, PlayerLerp01));
         }
 
         bool ComputeFinalQuiet()
@@ -345,7 +392,7 @@ namespace Fener.Gameplay
 
             // çalışanlar: bitti mi?
             CheckRunning(m_Big);
-            CheckRunning(m_Small);
+            for (int i = m_Small.Count - 1; i >= 0; i--) if (i < m_Small.Count) CheckRunning(m_Small[i]);
 
             if (m_Queue.Count == 0) return;
             // eskiyenleri at
@@ -387,10 +434,10 @@ namespace Fener.Gameplay
         void Release(EventTicket t)
         {
             if (t == m_Big) m_Big = null;
-            if (t == m_Small) m_Small = null;
+            m_Small.Remove(t);
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { Instance = null; Bypass = false; }
+        static void ResetStatics() { Instance = null; Bypass = false; s_TempoStarts.Clear(); }
     }
 }

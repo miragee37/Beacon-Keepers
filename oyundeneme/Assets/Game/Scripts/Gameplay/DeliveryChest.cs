@@ -164,7 +164,16 @@ namespace Fener.Gameplay
             Vector3 pos = v.transform.position;
             try { OnDepositedServer?.Invoke(v, who, amount); } catch (System.Exception e) { Debug.LogException(e); }
             if (v.Grabbable != null) v.Grabbable.ReleaseAllServer();
-            v.NetworkObject.Despawn(true);
+            string itemName = v.Grabbable != null ? v.Grabbable.DisplayName : v.name;
+            try { v.NetworkObject.Despawn(true); }
+            catch (System.Exception e)
+            {
+                // [v0.15.5] despawn olmadıysa eşya havada/gizli kalmasın: fiziğe geri ver, kazanç yazma
+                Debug.LogException(e);
+                if (v != null && v.Grabbable != null && v.IsSpawned) v.Grabbable.SetExternalControlServer(false);
+                return 0;
+            }
+            Debug.Log($"[FENER] Teslim: {itemName} → +{amount} akçe");
             if (amount <= 0) return 0;
             if (nm != null) nm.AddEarningsServer(amount, who, true);
             DepositFxRpc(pos, amount);

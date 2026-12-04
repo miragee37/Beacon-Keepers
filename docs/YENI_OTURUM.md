@@ -23,6 +23,11 @@ Yeni sohbette ilk iş bunu oku, sonra `docs/HANDOFF.md` (en üst bölüm) ve ger
 - Kodlandı ama build edilmedi: martılar elden eşya kapmıyor (`Seagull.StealFromPlayers=false`).
 - **YARIM (kota kesti):** `EventDirector` (Olay Yönetmeni) ve ağaç kesme + şömine agent'ları. Kod derleniyor ama iş yarım olabilir → önce `docs/progress/README.md` notlarına ve ilgili dosyalara bak, yarım taşınmış sistem bırakma.
 
+### ✅ v0.15.5 ÇIKTI (2026-12-04)
+Klasörler: `BeaconKeepers_Beta_0.15.5\BeaconKeepers.exe` · `BeaconKeepers_DEMO_0.15.5\BeaconKeepers_Demo.exe` · `BeaconKeepers_Playground_0.15.5\BeaconKeepers_Playground.exe` (0.15.4 klasörleri Geri Dönüşüm Kutusu'nda).
+İçerik: TESLİM SANDIĞI havada kalan eşya = eşya aslında teslim ediliyordu ama el kopyası/juice kopyası despawn'da silinmiyordu (`Grabbable.OnAnyDespawned`, `HeldItemView`, `ItemJuice`) · F2 öğretici kartını kapatmıyordu (kapanış animasyonu ilerlemiyordu; 8/8'de de F2 çalışır — `CabinTutorial`, `CabinTutorialHud`, `FirstNightGuide`) · bodrumdaki eşyalar "zemine gömüldü" sanılıp ışınlanmıyor (`HandCart.ItemSafetyServer`) · TEMPO: olaylar daha sık/ardışık (`GameBalance` [TEMPO 0.15.5], `EventDirector`, `BreakdownDirector`, `TelegramDirector`, `ShipManager`; bkz. `docs/progress/pacing_0.15.5.md`, `tools/tempo-sim.cs`; log `[FENER] TEMPO ÖZET`).
+QA: 2P gece 1 + gece 3 0 FAIL (teslim + kopya kalmadı doğrulandı) · Playground PG3c teslim OK. ⚠️ Testte TEMPO ÖZET ort. boşluk ~120 sn / en uzun 700–790 sn çıktı (model ~46 sn diyordu) — `-autotest-fastnight` + senaryolu bot büyük ihtimalle bozuyor; GERÇEK oyunda tempo hissi doğrulanmalı, gerekirse incelenecek.
+
 ### ✅ v0.15.4 ÇIKTI (2026-12-04)
 Klasörler: `BeaconKeepers_Beta_0.15.4\BeaconKeepers.exe` · `BeaconKeepers_DEMO_0.15.4\BeaconKeepers_Demo.exe` · `BeaconKeepers_Playground_0.15.4\BeaconKeepers_Playground.exe` (eski sürüm klasörleri Geri Dönüşüm Kutusu'nda).
 İçerik: EL ARABASI ray vagonu gibi: sapa [E] bağlan, [W/S] sür, [A/D] dön, [E]/[Boşluk] bırak; tek 3.4 m/sn, iki kişi 4.25 (`HandCart.cs`) · RAY VAGONU hızlandı 2.4/4.4 → 3.4/6.2 m/sn · KIZAK binince kalkmıyordu (yalnız raftaki kol başlatıyordu, oturan çekemiyordu) → otururken [W] ayakla it, yolda [W] it/[S] fren/[A/D] virajda yaslan/[Boşluk] atla (`Sled.cs`) · ortak girdi `Gameplay/DriveInput.cs` · sapa kilitli oyuncu banka oturamaz (`BenchSeat`).

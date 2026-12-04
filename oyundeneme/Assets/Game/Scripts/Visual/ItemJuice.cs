@@ -73,10 +73,60 @@ namespace Fener.Visual
 
         void Awake() { m_Mpb = new MaterialPropertyBlock(); }
 
+        // [v0.15.5] kesin temizlik: eşya despawn (teslim/ateş/kırılma) → izleme o karede biter, gizlenen renderer'lar geri açılır;
+        // bileşen kapanınca / sahne boşalınca tüm izlemeler ve uçan kopyalar bırakılır (hiçbir kopya asılı kalmaz).
+        void OnEnable()
+        {
+            Grabbable.OnAnyDespawned += HandleDespawned;
+            UnityEngine.SceneManagement.SceneManager.sceneUnloaded += HandleSceneUnloaded;
+        }
+
+        void OnDisable()
+        {
+            Grabbable.OnAnyDespawned -= HandleDespawned;
+            UnityEngine.SceneManagement.SceneManager.sceneUnloaded -= HandleSceneUnloaded;
+            ClearAll();
+        }
+
         void OnDestroy()
         {
-            for (int i = m_Tracks.Count - 1; i >= 0; i--) RestoreHidden(m_Tracks[i]);
+            ClearAll();
             if (s_Inst == this) s_Inst = null;
+        }
+
+        void HandleDespawned(Grabbable g)
+        {
+            if (ReferenceEquals(g, null)) return;
+            for (int i = m_Tracks.Count - 1; i >= 0; i--) if (ReferenceEquals(m_Tracks[i].g, g)) EndTrack(i);
+        }
+
+        void HandleSceneUnloaded(UnityEngine.SceneManagement.Scene s) { ClearAll(); }
+
+        void ClearAll()
+        {
+            for (int i = m_Tracks.Count - 1; i >= 0; i--) EndTrack(i);
+            for (int i = m_Flies.Count - 1; i >= 0; i--) { m_FlyPool.Push(m_Flies[i]); m_Flies.RemoveAt(i); }
+            m_LastFlyItem = null;
+        }
+
+        /// <summary>[v0.15.5] test/teşhis: şu an squash kopyası çizilen (gerçek renderer'ı gizli) iz sayısı + uçan kopya sayısı.</summary>
+        public static int ActiveCopyCount
+        {
+            get
+            {
+                if (s_Inst == null) return 0;
+                int n = s_Inst.m_Flies.Count;
+                foreach (var t in s_Inst.m_Tracks) if (t.squashT >= 0f || t.hidden.Count > 0) n++;
+                return n;
+            }
+        }
+
+        /// <summary>[v0.15.5] Bu eşya için squash kopyası / gizlenmiş renderer var mı?</summary>
+        public static bool HasCopyOf(Grabbable g)
+        {
+            if (s_Inst == null || ReferenceEquals(g, null)) return false;
+            foreach (var t in s_Inst.m_Tracks) if (ReferenceEquals(t.g, g) && (t.squashT >= 0f || t.hidden.Count > 0)) return true;
+            return false;
         }
 
         // ---------------------------------------------------------------- API
@@ -153,31 +203,38 @@ namespace Fener.Visual
                 if (!StillFree(tr)) { EndTrack(i); continue; }
                 bool squashing = tr.squashT >= 0f;
                 if (!squashing && now > tr.until) { EndTrack(i); continue; }
-
-                Vector3 pos = tr.t.position;
-                if (!tr.hasLast || dt <= 1e-5f) { tr.last = pos; tr.hasLast = true; }
-                else
-                {
-                    Vector3 d = pos - tr.last;
-                    tr.last = pos;
-                    if (d.sqrMagnitude > 9f) tr.peak = 0f; // ışınlanma
-                    else
-                    {
-                        float vy = d.y / dt;
-                        tr.peak = Mathf.Max(tr.peak * Mathf.Exp(-5f * dt), -vy);
-                        if (vy > -0.5f && tr.peak > LandMinSpeed && now >= tr.cool)
-                        {
-                            Land(tr, tr.peak, cam != null && (camPos - pos).sqrMagnitude < SquashMaxDistance * SquashMaxDistance);
-                            tr.peak = 0f; tr.cool = now + 0.3f;
-                        }
-                    }
-                }
-
-                if (tr.squashT >= 0f) DrawSquash(tr, dt);
+                // [v0.15.5] güvenlik zaman aşımı: izleme süresi + squash payını aşan iz her durumda biter (gizli renderer kalmaz)
+                if (now > tr.until + SquashTime + 1f) { EndTrack(i); continue; }
+                try { StepTrack(tr, dt, now, cam, camPos); }
+                catch (System.Exception e) { Debug.LogException(e); EndTrack(i); }
             }
 
             for (int i = m_Flies.Count - 1; i >= 0; i--)
                 if (!DrawFly(m_Flies[i], dt)) { var f = m_Flies[i]; m_Flies.RemoveAt(i); m_FlyPool.Push(f); }
+        }
+
+        void StepTrack(Track tr, float dt, float now, Camera cam, Vector3 camPos)
+        {
+            Vector3 pos = tr.t.position;
+            if (!tr.hasLast || dt <= 1e-5f) { tr.last = pos; tr.hasLast = true; }
+            else
+            {
+                Vector3 d = pos - tr.last;
+                tr.last = pos;
+                if (d.sqrMagnitude > 9f) tr.peak = 0f; // ışınlanma
+                else
+                {
+                    float vy = d.y / dt;
+                    tr.peak = Mathf.Max(tr.peak * Mathf.Exp(-5f * dt), -vy);
+                    if (vy > -0.5f && tr.peak > LandMinSpeed && now >= tr.cool)
+                    {
+                        Land(tr, tr.peak, cam != null && (camPos - pos).sqrMagnitude < SquashMaxDistance * SquashMaxDistance);
+                        tr.peak = 0f; tr.cool = now + 0.3f;
+                    }
+                }
+            }
+
+            if (tr.squashT >= 0f) DrawSquash(tr, dt);
         }
 
         void Land(Track tr, float speed, bool squash)

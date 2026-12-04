@@ -7,7 +7,7 @@ namespace Fener.Core
 {
     public static class Playground
     {
-        public const string Version = "0.15.4";
+        public const string Version = "0.15.5";
         static int s_Cached = -1;
 
         /// <summary>Bu süreç playground modunda mı (FENER_PLAYGROUND ya da "-playground").</summary>

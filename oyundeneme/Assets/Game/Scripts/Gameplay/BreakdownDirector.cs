@@ -1,4 +1,4 @@
-// Arıza zamanlayıcısı (SUNUCU): gece boyunca rastgele aralıklarla arıza çıkarır (aynı anda en fazla 2).
+﻿// Arıza zamanlayıcısı (SUNUCU): gece boyunca rastgele aralıklarla arıza çıkarır (aynı anda en fazla 2).
 // Sıklık geceyle artar; Fırtına sıklaştırır; "Yağlı Dişliler" dişli arızası olasılığını %40 azaltır. HUD listesi: Breakdown.All.
 // [OLAY YÖNETMENİ] Zamanlayıcı dolunca arızayı doğrudan açmaz: EventDirector'a KÜÇÜK talep açar (sığmazsa kuyruk). TriggerServer /
 // TriggerRandomServer (test/zorla) yönetmeni atlar; TryRandomNowServer (yıldırım) yalnız küçük slot boşsa açar.
@@ -13,8 +13,7 @@ namespace Fener.Gameplay
     {
         public static BreakdownDirector Instance { get; private set; }
 
-        [Tooltip("Gece başladıktan sonra ilk arızaya kadar en az bekleme (sn)")]
-        [SerializeField] float firstBreakdownDelay = 45f;
+        // [TEMPO 0.15.5] ilk arıza gecikmesi (eski firstBreakdownDelay = 45) → GameBalance.breakdownFirstDelay/Jitter
         [Tooltip("Her gece aralığı bu oranda kısaltır (0.1 = %10), en fazla yarıya kadar")]
         [SerializeField] float intervalShrinkPerNight = 0.1f;
         [Tooltip("Fırtına değiştiricisinde aralık çarpanı")]
@@ -55,8 +54,12 @@ namespace Fener.Gameplay
         void HandleNightStarted()
         {
             foreach (var b in Breakdown.All) if (b != null) b.ResetServer();
-            m_Next = firstBreakdownDelay + Random.Range(0f, 20f);
+            // [TEMPO 0.15.5] ilk arıza GameBalance'tan (25–37 sn); eski sahne alanı firstBreakdownDelay (45 + 0..20) kullanılmıyor
+            var gb = GameBalance.Current;
+            m_Next = Mathf.Max(5f, gb.breakdownFirstDelay) + Random.Range(0f, Mathf.Max(0f, gb.breakdownFirstJitter));
         }
+
+        static int MaxActive { get { var nm = NightManager.Instance; return GameBalance.Current.MaxBreakdowns(nm != null ? nm.PlayerCount : 1); } }
 
         void HandleNightEnded(bool success)
         {
@@ -71,6 +74,10 @@ namespace Fener.Gameplay
             int night = nm != null ? nm.NightIndex : 0;
             float scale = Mathf.Max(0.5f, 1f - intervalShrinkPerNight * night);
             if (nm != null && nm.ActiveModifier == ModifierType.Storm) scale *= stormIntervalMultiplier;
+            // [TEMPO 0.15.5] daha çok el = daha çok iş; gece ilerledikçe hafifçe sıklaşır
+            scale *= b.BreakdownPlayerScale(nm != null ? nm.PlayerCount : 1);
+            if (nm != null && nm.NightDuration > 0f)
+                scale *= Mathf.Lerp(1f, Mathf.Clamp(b.breakdownLateNightFactor, 0.3f, 1.5f), Mathf.Clamp01(nm.NightElapsed / nm.NightDuration));
             return Random.Range(b.breakdownIntervalMin, b.breakdownIntervalMax) * scale;
         }
 
@@ -84,7 +91,7 @@ namespace Fener.Gameplay
             m_Next = NextInterval();
             if (nm.SecondsUntilDawn < noBreakdownBeforeDawn) return;
             if (m_Ticket != null && m_Ticket.IsQueued) return; // [OLAY YÖNETMENİ] önceki talep hâlâ sırada
-            if (Breakdown.ActiveCount >= GameBalance.Current.maxSimultaneousBreakdowns) { m_Next = Mathf.Min(m_Next, 15f); return; }
+            if (Breakdown.ActiveCount >= MaxActive) { m_Next = Mathf.Min(m_Next, 15f); return; }
             // [OLAY YÖNETMENİ] küçük bakım talebi: sığmazsa kuyrukta bekler (en çok queueWait sn), sonra düşer
             Breakdown opened = null;
             m_Ticket = EventDirector.Request(EventKind.Breakdown, EventSize.Small,
@@ -103,7 +110,7 @@ namespace Fener.Gameplay
         {
             var nm = NightManager.Instance;
             if (nm == null || !nm.IsNight || nm.SecondsUntilDawn < noBreakdownBeforeDawn) return null;
-            if (Breakdown.ActiveCount >= GameBalance.Current.maxSimultaneousBreakdowns) return null;
+            if (Breakdown.ActiveCount >= MaxActive) return null;
             return TriggerRandomServer();
         }
 
@@ -157,7 +164,7 @@ namespace Fener.Gameplay
         public Breakdown TriggerServer(BreakdownType type)
         {
             if (!IsServer) return null;
-            if (Breakdown.ActiveCount >= GameBalance.Current.maxSimultaneousBreakdowns) return null;
+            if (Breakdown.ActiveCount >= MaxActive) return null;
             var b = Breakdown.Find(type);
             if (b == null || b.IsActive) return null;
             return b.ActivateServer() ? b : null;

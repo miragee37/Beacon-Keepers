@@ -153,7 +153,9 @@ namespace Fener.UI
 
         public void Update(float dt, TutorialSlipView view, PingView pings, NightManager nm, PlayerController lp)
         {
-            if (!Enabled) { view.Visible = false; return; }
+            // [v0.15.5 FIX F2] rehber kapalıyken de fiş ADIMLANMALI: kulübe eğitimi bitince (F2 / çan) Visible=false yazılıyor ama
+            // kapanma animasyonunu ilerleten view.Step hiçbir yolda çağrılmadığından "Adım 8/8" fişi ekranda donup kalıyordu.
+            if (!Enabled) { if (view != null) { view.Visible = false; view.Step(dt); } return; }
             Hook();
             bool night = nm != null && nm.IsSpawned && nm.Phase == GamePhase.Night;
             int nightNo = nm != null && nm.IsSpawned ? nm.NightNumber : -1;

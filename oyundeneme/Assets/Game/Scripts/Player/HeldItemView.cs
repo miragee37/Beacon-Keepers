@@ -59,6 +59,33 @@ namespace Fener.Player
 
         public Grabbable ShownItem => m_Proxy != null ? m_Item : null;
 
+        // [v0.15.5] test/teşhis: canlı görünümler (eldeki kopya + bırakma geçişi kopyası)
+        static readonly List<HeldItemView> s_Views = new List<HeldItemView>();
+        /// <summary>Sahnede kalan görsel kopya sayısı (elde + bırakma geçişi).</summary>
+        public static int LiveCopyCount
+        {
+            get { int n = 0; foreach (var v in s_Views) if (v != null) { if (v.m_Proxy != null) n++; if (v.m_RelProxy != null) n++; } return n; }
+        }
+        /// <summary>Bu eşyanın görsel kopyası (elde ya da bırakma geçişinde) hâlâ çiziliyor mu?</summary>
+        public static bool HasCopyOf(Grabbable g)
+        {
+            if (ReferenceEquals(g, null)) return false;
+            foreach (var v in s_Views)
+                if (v != null && ((v.m_Proxy != null && ReferenceEquals(v.m_Item, g)) || (v.m_RelProxy != null && ReferenceEquals(v.m_RelItem, g)))) return true;
+            return false;
+        }
+
+        // [v0.15.5 FIX "eşya havada kaldı"] eşya despawn olunca (teslim sandığı, ateş, kırılma) kopya AYNI KAREDE yok edilir.
+        // Önceden yalnız LateUpdate'te "m_Item != g" ile anlaşılıyordu: Unity'nin sahte-null karşılaştırmasında yok edilmiş eşya
+        // null'a EŞİT sayıldığından (eldeki null, yok edilmiş m_Item de "null") değişim hiç görülmüyor, kopya son pozunda
+        // (birinci şahıs el noktası = sandığın üst köşesi, eğik) dünyada asılı kalıyordu.
+        void HandleItemDespawned(Grabbable g)
+        {
+            if (ReferenceEquals(g, null)) return;
+            if (ReferenceEquals(g, m_Item)) Teardown();
+            if (ReferenceEquals(g, m_RelItem)) EndRelease();
+        }
+
         void Awake()
         {
             m_Pc = GetComponent<PlayerController>();
@@ -72,17 +99,21 @@ namespace Fener.Player
             if (m_Pc == null) m_Pc = GetComponent<PlayerController>();
             if (m_Pc != null) m_Pc.OnLanded += HandleLanded;
             PlayerCarry.OnAnyThrow += HandleAnyThrow;
+            Grabbable.OnAnyDespawned += HandleItemDespawned;
+            if (!s_Views.Contains(this)) s_Views.Add(this);
         }
 
         void OnDisable()
         {
             if (m_Pc != null) m_Pc.OnLanded -= HandleLanded;
             PlayerCarry.OnAnyThrow -= HandleAnyThrow;
+            Grabbable.OnAnyDespawned -= HandleItemDespawned;
+            s_Views.Remove(this);
             if (m_Pc != null && m_Pc.Interactor != null && m_HookedInteractor) { m_Pc.Interactor.OnInteracted -= HandleInteracted; m_HookedInteractor = false; }
             EndRelease(); Teardown();
         }
 
-        void OnDestroy() { EndRelease(); Teardown(); }
+        void OnDestroy() { s_Views.Remove(this); EndRelease(); Teardown(); }
 
         bool m_HookedInteractor;
         void HandleInteracted(IInteractable i) { if (m_Proxy != null) m_UseT = 0f; }
@@ -102,11 +133,15 @@ namespace Fener.Player
             bool want = g != null && g.IsSpawned && !g.IsPocketed && !g.IsExternallyControlled && g.HolderCount == 1 && !m_Pc.IsGhost && IsHandHeld(g);
             if (!want) g = null;
 
-            if (m_Item != g)
+            // [v0.15.5] referans karşılaştırması (yok edilmiş eşya Unity'de "== null" olur → değişim kaçmasın)
+            if (!ReferenceEquals(m_Item, g))
             {
                 if (m_Proxy != null) BeginRelease();
+                else if (!ReferenceEquals(m_Item, null)) Teardown();
                 if (g != null) Build(g);
             }
+            // güvenlik: kopyanın eşyası yok/ağdan kalkmış/cepte → kopya kalmasın
+            if (m_Proxy != null && (m_Item == null || !m_Item.IsSpawned || m_Item.IsPocketed)) Teardown();
 
             UpdateRelease(dt);
             if (m_Proxy == null || m_Item == null) return;

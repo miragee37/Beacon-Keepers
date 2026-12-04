@@ -3,7 +3,7 @@
 // herkese (gece ortası katılanlar dahil) eşitlenir; HUD şeridi/hedef notu/hedef işareti bu listeden okur. Gece bitince sıfırlanır.
 // Türler: Eski Çan (mezarlık → sandık), Kırılgan Teslimat (N kırılgan eşya), Kuyu Kovası (çıkrık, 2+ kişide iki el),
 // Enkaz Sandığı (anahtar lamba odasında), Hortlak Işığı (toplam N sn ışıkta), Martı Ganimeti (martının kaptığı eşyayı geri al; tepkisel).
-// [OLAY YÖNETMENİ] Planlı ve Martı Ganimeti telgrafları EventDirector'a BÜYÜK talep olarak sorulur; IssueServer (test) yönetmeni atlar.
+// [OLAY YÖNETMENİ] Planlı ve Martı Ganimeti telgrafları EventDirector'a KÜÇÜK talep olarak sorulur ([TEMPO 0.15.5]; eskiden BÜYÜK); IssueServer (test) yönetmeni atlar.
 using System;
 using System.Collections.Generic;
 using Fener.AI;
@@ -204,13 +204,13 @@ namespace Fener.Gameplay
             m_Rng = new System.Random(nm != null ? nm.NightSeed ^ 0x5eed : 7);
             m_Issued.Value = 0; m_Done.Value = 0;
             int pc = nm != null ? nm.PlayerCount : 1;
-            int n = m_Rng.Next(Mathf.Max(0, b.telegramsMin), Mathf.Max(b.telegramsMin, b.telegramsMax) + 1) + (pc >= 3 ? 1 : 0);
+            int n = m_Rng.Next(Mathf.Max(0, b.telegramsMin), Mathf.Max(b.telegramsMin, b.telegramsMax) + 1) + b.TelegramExtra(pc); // [TEMPO 0.15.5] 3P +1, 4P +2 (tür başına gecede bir kez → en çok 6)
             float dur = nm != null ? nm.NightDuration : 480f;
             n = Mathf.RoundToInt(n * Mathf.Lerp(1f, b.SpawnDurationFactor(dur), 0.5f)); // [M1] 20 dk gece: ~×1.5 telgraf (yığılma olmasın diye yarı oranda)
-            float first = b.telegramFirstDelay + (float)m_Rng.NextDouble() * 20f;
+            float first = b.telegramFirstDelay + (float)m_Rng.NextDouble() * Mathf.Max(0f, b.telegramFirstJitter); // [TEMPO 0.15.5] 15–27 sn
             float span = Mathf.Max(30f, dur * 0.8f - first);
             float step = n > 0 ? span / n : span;
-            for (int i = 0; i < n; i++) m_Schedule.Add(first + i * step + (float)m_Rng.NextDouble() * step * 0.4f);
+            for (int i = 0; i < n; i++) m_Schedule.Add(i == 0 ? first : first + i * step + (float)m_Rng.NextDouble() * step * 0.4f); // [TEMPO 0.15.5] ilk telgraf tam "first"te
             Debug.Log($"[FENER] Telgraf planı: {n} telgraf ({string.Join(", ", m_Schedule.ConvertAll(x => x.ToString("0")))} sn)");
         }
 
@@ -256,10 +256,10 @@ namespace Fener.Gameplay
             if (m_Schedule.Count > 0 && nm.NightElapsed >= m_Schedule[0] && ActiveCount < Mathf.Max(1, b.telegramMaxActive)
                 && (m_Ticket == null || !m_Ticket.IsQueued))
             {
-                // [OLAY YÖNETMENİ] telgraf = BÜYÜK talep; sığmazsa sırada bekler (planın sonraki telgrafları da onun arkasında)
+                // [OLAY YÖNETMENİ] [TEMPO 0.15.5] telgraf = KÜÇÜK talep (büyük olayla birlikte gelebilir); sığmazsa sırada bekler (planın sonraki telgrafları da onun arkasında)
                 m_Schedule.RemoveAt(0);
                 byte uid = 0;
-                m_Ticket = EventDirector.Request(EventKind.Telegram, EventSize.Big,
+                m_Ticket = EventDirector.Request(EventKind.Telegram, EventSize.Small,
                     () => { if (!IssueRandomServer()) return false; uid = m_LastIssuedUid; return true; },
                     () => HasActiveUid(uid), queueWait, 0, null, false, 320f);
             }
@@ -529,9 +529,9 @@ namespace Fener.Gameplay
             var nm = NightManager.Instance;
             if (nm == null || !nm.IsNight || HasActive(TelegramType.GullLoot) || ActiveCount >= GameBalance.Current.telegramMaxActive + 1) return;
             if (m_GullTicket != null && !m_GullTicket.IsFinished) return;
-            // [OLAY YÖNETMENİ] tepkisel telgraf da BÜYÜK talep; kısa bekler (eşya bu arada yere düşüp bulunabilir), sonra düşer
+            // [OLAY YÖNETMENİ] tepkisel telgraf da KÜÇÜK talep ([TEMPO 0.15.5]); kısa bekler (eşya bu arada yere düşüp bulunabilir), sonra düşer
             byte uid = 0;
-            m_GullTicket = EventDirector.Request(EventKind.Telegram, EventSize.Big,
+            m_GullTicket = EventDirector.Request(EventKind.Telegram, EventSize.Small,
                 () => { if (item == null || !item.IsSpawned || HasActive(TelegramType.GullLoot)) return false; if (!IssueServer(TelegramType.GullLoot, item)) return false; uid = m_LastIssuedUid; return true; },
                 () => HasActiveUid(uid), gullQueueWait, 1, null, false, 160f);
         }

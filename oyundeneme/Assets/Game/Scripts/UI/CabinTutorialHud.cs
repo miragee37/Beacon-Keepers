@@ -17,6 +17,7 @@ namespace Fener.UI
         int m_StampStep = -1;
         Vector3? m_Target;
         bool m_WasRunning;
+        bool m_LocalHidden; // [v0.15.5] son adımda yerel kapatma (F2 / istemci hazır)
 
         /// <summary>Eğitim fişi şu an ekranda mı (HUD rehberi çağırmasın).</summary>
         public bool Active { get; private set; }
@@ -31,13 +32,34 @@ namespace Fener.UI
             bool running = tut != null && tut.IsSpawned && tut.Running;
             if (!running)
             {
+                // [v0.15.5] fişi kapatma isteği; kapanış animasyonu (view.Step) HudController'da rehber yolunda her kare ilerler
                 if (m_WasRunning && view != null) { view.Visible = false; }
-                m_WasRunning = false; Active = false; m_ShownStep = -1; m_StampTimer = 0f;
+                m_WasRunning = false; Active = false; m_ShownStep = -1; m_StampTimer = 0f; m_LocalHidden = false;
                 return;
             }
-            Active = true;
             int step = tut.Step;
-            if (!m_WasRunning) { m_WasRunning = true; m_ShownStep = step; UISound.Paper(); }
+            if (!m_WasRunning) { m_WasRunning = true; m_ShownStep = step; m_LocalHidden = false; UISound.Paper(); }
+
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            bool isHost = tut.IsServer;
+            bool f2 = kb != null && kb.f2Key.wasPressedThisFrame && !InputBlocker.IsBlocked;
+            // [v0.15.5] son adım (çan): eğitim zaten bitti → F2 herkeste fişi kapatır (kaptan ayrıca eğitimi sunucuda kapatır);
+            // istemci çanı çalıp "hazırım" dediyse fiş de kendiliğinden kapanır (kaptan çalınca gece başlar → eğitim biter → fiş kapanır).
+            if (step != CabinTutorial.SBell) m_LocalHidden = false; // eğitim baştan açıldıysa
+            else
+            {
+                if (f2) { m_LocalHidden = true; f2 = isHost; if (!isHost) UISound.Paper(); }
+                var nmr = NightManager.Instance;
+                if (!isHost && lp != null && nmr != null && nmr.IsSpawned && nmr.IsReady(lp.OwnerClientId)) m_LocalHidden = true;
+            }
+            if (m_LocalHidden)
+            {
+                if (f2) { tut.RequestSkip(); UISound.Paper(); }
+                if (view != null) view.Visible = false;
+                Active = false; m_StampTimer = 0f;
+                return; // fişin kapanma adımı HudController'da (rehber yolu) ilerler
+            }
+            Active = true;
 
             // adım ilerledi → önceki adıma damga (tik)
             if (step != m_ShownStep)
@@ -46,10 +68,8 @@ namespace Fener.UI
                 m_ShownStep = step; m_TargetTimer = 0f;
             }
 
-            // F2: atla (kaptan); diğerlerine kısa not
-            var kb = UnityEngine.InputSystem.Keyboard.current;
-            bool isHost = tut.IsServer;
-            if (kb != null && kb.f2Key.wasPressedThisFrame && !InputBlocker.IsBlocked)
+            // F2: atla (kaptan, herkes için); diğerlerine kısa not
+            if (f2)
             {
                 if (isHost) { tut.RequestSkip(); UISound.Paper(); }
                 else { m_NoteTimer = 3f; UISound.Click(); }
@@ -60,7 +80,7 @@ namespace Fener.UI
             {
                 view.Visible = true;
                 string title = Loc.T("ctut.title");
-                string skip = m_NoteTimer > 0f ? Loc.T("ctut.skipClient") : Loc.T(isHost ? "ctut.skipHost" : "ctut.skipClientHint");
+                string skip = m_NoteTimer > 0f ? Loc.T("ctut.skipClient") : Loc.T(isHost || step == CabinTutorial.SBell ? "ctut.skipHost" : "ctut.skipClientHint");
                 if (m_StampTimer > 0f)
                 {
                     m_StampTimer -= dt;

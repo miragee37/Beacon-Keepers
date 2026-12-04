@@ -433,6 +433,7 @@ namespace Fener.Gameplay
             {
                 if (g == null || !g.IsSpawned || g.IsHeld || g.IsExternallyControlled) continue;
                 Vector3 p = g.transform.position;
+                if (StationAnchors.InsideCellar(p)) continue; // [0.15.5] bodrum zeminin altında: bodrum buluntuları "gömülü" sayılıp yüzeye ışınlanıyordu
                 if (p.y < IslandAnchors.SeaLevel - 0.5f) continue; // deniz: OceanBounds kumsala vurdurur
                 float ground = IslandShape.MeshHeight(p.x, p.z);
                 if (p.y < ground - 1.2f)

@@ -179,7 +179,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 77ca345d49ab1ab4b8187eb0270982f6, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Fener.Gameplay.BreakdownDirector
-  firstBreakdownDelay: 45
   intervalShrinkPerNight: 0.1
   stormIntervalMultiplier: 0.75
   typeWeights:

@@ -45,6 +45,7 @@ namespace Fener.DebugTools
             }
             yield return PgCatapultWithPocketItem();
             yield return PgCatapultPlaceFuel();
+            yield return PgChestPlaceValuable(); // [v0.15.5]
             yield return PgCrane();
             yield return PgRailCart();
             yield return PgHandCartDrive(); // [v0.15.4]
@@ -206,6 +207,82 @@ namespace Fener.DebugTools
             if (cat.HasRider) { Log("PG3b: E sepete BİNDİRDİ (yerleştirme yerine) → iniliyor"); cat.ClearRiderServer("test"); yield return new WaitForSeconds(1f); }
             if (cat.IsLoaded) { cat.UnloadServer(); yield return new WaitForSeconds(0.5f); }
             if (Me.Carry != null && Me.Carry.IsCarrying) Me.Carry.ReleaseServer(Vector3.zero);
+        }
+
+        // [v0.15.5] publisher bug: değerli vazoyu teslim sandığına [E] ile verince vazo sandığın üst köşesinde eğik HAVADA kaldı
+        IEnumerator PgChestPlaceValuable()
+        {
+            Step($"PG3c [{m_Role}] teslim sandığı: elde değerli → sandığa bak → [E] Yerleştir → 2 sn sonra eşya despawn/düştü mü + kopya yok mu");
+            if (!Unity.Netcode.NetworkManager.Singleton.IsServer) yield break;
+            var chest = DeliveryChest.Instance;
+            var nm = NightManager.Instance;
+            if (chest == null || nm == null || !nm.IsNight) { Log($"UYARI: teslim sandığı/gece yok (sandık {(chest != null)}, gece {(nm != null && nm.IsNight)}), PG3c atlandı"); yield break; }
+            Grabbable val = null; float bd = float.MaxValue;
+            foreach (var g in Grabbable.All)
+            {
+                if (g == null || !g.IsSpawned || g.IsHeld || g.IsPocketed || g.IsExternallyControlled || g.GetComponent<ValuableItem>() == null) continue;
+                if (!HeldItemView.IsHandHeld(g)) continue; // elde kopyası çizilen tür (vazo gibi) — hata bu yoldaydı
+                float d = Vector3.Distance(g.transform.position, chest.transform.position);
+                if (d < bd) { bd = d; val = g; }
+            }
+            if (val == null) { Log("UYARI: elde taşınan değerli eşya bulunamadı, PG3c atlandı"); yield break; }
+            Vector3 cp = chest.transform.position;
+            Vector3 fromLand = FenerUtil.Flat(IslandAnchors.DockStart - cp); if (fromLand.sqrMagnitude < 0.01f) fromLand = Vector3.back; fromLand.Normalize();
+            Vector3 stand = cp + fromLand * 1.8f;
+            Vector3 side = Vector3.Cross(Vector3.up, fromLand);
+            // eşyayı sandıktan uzağa (yakın bölgede kendiliğinden teslim olmasın) oyuncunun yanına koy
+            Vector3 itemPos = stand + fromLand * 1.4f + side * 0.6f + Vector3.up * 0.5f;
+            val.TeleportServer(itemPos, Quaternion.identity);
+            TeleportMe(stand + fromLand * 0.4f, itemPos);
+            yield return new WaitForSeconds(1.0f);
+            int before = nm.NightEarnings;
+            yield return GrabTarget(val);
+            yield return WaitFor(() => Me.Carry != null && Me.Carry.IsCarrying, 2f);
+            if (Me.Carry == null || !Me.Carry.IsCarrying) { Fail($"PG3c: değerli ele alınamadı ({val.DisplayName}, cepte {val.IsPocketed})"); yield break; }
+            var held = Me.Carry.HeldItem;
+            TeleportMe(stand, cp); yield return new WaitForSeconds(0.4f);
+            for (int i = 0; i < 12; i++) { Look(cp + Vector3.up * 0.6f); yield return null; }
+            var spot = Me.Interactor.CurrentPlaceSpot;
+            string prompt = Me.Interactor.CurrentPrompt;
+            Log($"PG3c: elde '{(held != null ? held.DisplayName : "-")}', elde kopya {HeldItemView.HasCopyOf(held)}, ipucu '{prompt}', yuva {spot.kind} geçerli {spot.Valid}");
+            for (int k = 0; k < 3 && held != null && held.IsSpawned && Me.Carry.IsCarrying; k++) { Look(cp + Vector3.up * 0.6f); yield return Tap(Key.E); yield return WaitFor(() => held == null || !held.IsSpawned, 1.5f); }
+            if (nm.NightEarnings > before) Ok($"TESLİM SANDIĞI: [E] ile teslim, kazanç {before} → {nm.NightEarnings} (ipucu '{prompt}')");
+            else Fail($"TESLİM SANDIĞI: [E] teslim ETMEDİ (kazanç {nm.NightEarnings}, ipucu '{prompt}', yuva {spot.kind}/{spot.Valid}, elde {(Me.Carry.IsCarrying ? "hâlâ var" : "yok")})");
+            yield return CheckNotStuckAfterRelease(held, "PG3c teslim");
+            yield return Shot("pg_chest_deposit");
+            if (Me.Carry != null && Me.Carry.IsCarrying) Me.Carry.ReleaseServer(Vector3.zero);
+        }
+
+        /// <summary>[v0.15.5] Bırakma/yerleştirme/teslim sonrası: eşya ya despawn oldu ya da fizikte (kinematik değil, durgun ise yere yakın);
+        /// ve hiçbir yerel görsel kopya (HeldItemView eldeki/bırakma kopyası, ItemJuice squash) asılı kalmadı.</summary>
+        IEnumerator CheckNotStuckAfterRelease(Grabbable g, string label)
+        {
+            if (ReferenceEquals(g, null)) yield break;
+            yield return new WaitForSeconds(2f);
+            bool copy = HeldItemView.HasCopyOf(g) || ItemJuice.HasCopyOf(g);
+            if (g == null || !g.IsSpawned)
+            {
+                if (!copy) Ok($"{label}: eşya despawn oldu, görsel kopya kalmadı (el kopyası {HeldItemView.LiveCopyCount}, juice {ItemJuice.ActiveCopyCount})");
+                else Fail($"{label}: eşya despawn oldu ama görsel kopyası ASILI KALDI (el {HeldItemView.HasCopyOf(g)}, juice {ItemJuice.HasCopyOf(g)})");
+                yield break;
+            }
+            if (g.IsHeld || g.IsPocketed) { Log($"{label}: eşya yeniden elde/cepte (tutuluyor {g.IsHeld}, cepte {g.IsPocketed}) — kontrol atlandı"); yield break; }
+            bool server = Unity.Netcode.NetworkManager.Singleton != null && Unity.Netcode.NetworkManager.Singleton.IsServer;
+            var rb = g.Body;
+            Vector3 p0 = g.transform.position;
+            yield return new WaitForSeconds(0.5f);
+            if (g == null || !g.IsSpawned) { if (!copy) Ok($"{label}: eşya despawn oldu (geç)"); else Fail($"{label}: despawn sonrası kopya kaldı"); yield break; }
+            Vector3 p1 = g.transform.position;
+            float speed = (p1 - p0).magnitude / 0.5f;
+            bool kinStuck = server && rb != null && rb.isKinematic && !g.IsPocketed;
+            // durgunsa altında zemin/eşya olmalı (havada asılı değil)
+            bool grounded = false;
+            var hits = Physics.RaycastAll(p1 + Vector3.up * 0.2f, Vector3.down, 1.6f, ~0, QueryTriggerInteraction.Ignore);
+            foreach (var h in hits) if (h.collider != null && h.collider.GetComponentInParent<Grabbable>() != g) { grounded = true; break; }
+            bool floating = speed < 0.05f && !grounded;
+            if (!kinStuck && !floating && !copy && !g.IsBeingPlaced)
+                Ok($"{label}: eşya fizikte (hız {speed:F2} m/sn, zemine yakın {grounded}, kinematik {(rb != null && rb.isKinematic)}), kopya yok");
+            else Fail($"{label}: eşya TAKILI/HAVADA (kinematik-takılı {kinStuck}, havada {floating}, yerleşiyor {g.IsBeingPlaced}, kopya {copy}, konum {p1})");
         }
 
         IEnumerator PgCrane()

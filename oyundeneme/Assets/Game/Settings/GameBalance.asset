@@ -36,8 +36,8 @@ MonoBehaviour:
   lighthouseOutFailSeconds: 20
   leakDrainMultiplier: 2
   maxSimultaneousBreakdowns: 2
-  breakdownIntervalMin: 60
-  breakdownIntervalMax: 120
+  breakdownIntervalMin: 50
+  breakdownIntervalMax: 95
   dirtyGlassLightFactor: 0.5
   wraithExtraAfterMidnight: 1
   wraithMax: 5
@@ -140,3 +140,28 @@ MonoBehaviour:
   ghostVoiceLowpass: 1100
   occludedVoiceLowpass: 2200
   voiceHangoverSeconds: 0.35
+  telegramsMin: 3
+  telegramsMax: 5
+  telegramFirstDelay: 15
+  telegramFirstJitter: 12
+  telegramExtraByPlayers: 00000000000000000100000002000000
+  tempoBigCalmSolo: 50
+  tempoBigCalmFull: 30
+  tempoBigCalmJitter: 6
+  tempoBigCalmClamp: {x: 20, y: 60}
+  tempoSmallGapSolo: 15
+  tempoSmallGapFull: 6
+  tempoCrossGap: 6
+  tempoStartGap: 6
+  tempoSmallSlots: 02000000020000000300000003000000
+  tempoMaxConcurrent: 3
+  tempoInstallWarningHold: 45
+  breakdownFirstDelay: 25
+  breakdownFirstJitter: 12
+  breakdownPlayerIntervalScale:
+  - 1.1
+  - 1
+  - 0.85
+  - 0.75
+  breakdownLateNightFactor: 0.85
+  breakdownExtraSimultaneous3P: 1

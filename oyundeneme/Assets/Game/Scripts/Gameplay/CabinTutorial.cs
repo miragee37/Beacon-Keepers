@@ -230,9 +230,10 @@ namespace Fener.Gameplay
         {
             if (rp.Receive.SenderClientId != NetworkManager.ServerClientId) return;
             if (!m_Running.Value) return;
-            EndServer(m_Step.Value < SBell);
+            bool early = m_Step.Value < SBell; // [v0.15.5] son adımda (çan) F2 = fişi kapat: eğitim "tamam" sayılır, "atlandı" duyurusu yok
+            EndServer(early);
             var nm = NightManager.Instance;
-            if (nm != null) nm.BroadcastToast(Loc.Pack("ctut.toast.skipped"), ToastKind.Info);
+            if (nm != null && early) nm.BroadcastToast(Loc.Pack("ctut.toast.skipped"), ToastKind.Info);
         }
 
         [Rpc(SendTo.Server)]

@@ -61,8 +61,8 @@ namespace Fener.Core
         [Tooltip("Fener kaç sn kesintisiz sönük kalırsa gece başarısız")] public float lighthouseOutFailSeconds = 20f;
         [Tooltip("Boru sızıntısı arızasında yakıt tüketim çarpanı")] public float leakDrainMultiplier = 2f;
         [Tooltip("Aynı anda en fazla arıza")] public int maxSimultaneousBreakdowns = 2;
-        [Tooltip("İki arıza arası en kısa süre (sn)")] public float breakdownIntervalMin = 60f;
-        [Tooltip("İki arıza arası en uzun süre (sn)")] public float breakdownIntervalMax = 120f;
+        [Tooltip("İki arıza arası en kısa süre (sn)")] public float breakdownIntervalMin = 50f;  // [TEMPO 0.15.5] 60 → 50
+        [Tooltip("İki arıza arası en uzun süre (sn)")] public float breakdownIntervalMax = 95f;  // [TEMPO 0.15.5] 120 → 95
         [Tooltip("Cam isli iken fener ışık çarpanı")] public float dirtyGlassLightFactor = 0.5f;
         [Tooltip("Gece yarısından sonra eklenen hortlak sayısı")] public int wraithExtraAfterMidnight = 1;
         [Tooltip("En fazla hortlak sayısı")] public int wraithMax = 5;
@@ -227,9 +227,11 @@ namespace Fener.Core
 
         // [TELGRAF+OMUZ] Müdürlük telgraf görevleri (isteğe bağlı, süreli, cezasız)
         [Header("Telgraf görevleri")]
-        [Tooltip("Gece başına en az telgraf")] public int telegramsMin = 2;
-        [Tooltip("Gece başına en fazla telgraf")] public int telegramsMax = 4;
-        [Tooltip("İlk telgraf gece başından en erken (sn)")] public float telegramFirstDelay = 35f;
+        [Tooltip("Gece başına en az telgraf")] public int telegramsMin = 3;   // [TEMPO 0.15.5] 2 → 3 (tür başına gecede bir kez → en çok 6)
+        [Tooltip("Gece başına en fazla telgraf")] public int telegramsMax = 5; // [TEMPO 0.15.5] 4 → 5
+        [Tooltip("İlk telgraf gece başından en erken (sn)")] public float telegramFirstDelay = 15f; // [TEMPO 0.15.5] 35 → 15 (ilk iş ≤30 sn)
+        [Tooltip("[TEMPO 0.15.5] İlk telgrafa eklenen rastgele (0..bu sn)")] public float telegramFirstJitter = 12f;
+        [Tooltip("[TEMPO 0.15.5] Oyuncu sayısına göre ek telgraf (1,2,3,4 oyuncu)")] public int[] telegramExtraByPlayers = { 0, 0, 1, 2 };
         [Tooltip("Aynı anda en fazla açık telgraf")] public int telegramMaxActive = 2;
         [Tooltip("Ödül çarpanı: oyuncu başına ek (2 kişi = ×(1+bu))")] public float telegramRewardPerExtraPlayer = 0.2f;
         [Tooltip("Telgrafın nadir şapka ödülü olasılığı")] [Range(0f, 1f)] public float telegramHatChance = 0.1f;
@@ -241,6 +243,36 @@ namespace Fener.Core
         [Tooltip("Kırılgan sayılan en az kırılganlık")] public float telegramFragileMin = 1.5f;
         [Tooltip("Hortlak Işığı: toplam ışıkta tutma (sn)")] public float telegramWraithLitSeconds = 10f;
         [Tooltip("Kuyu çıkrığı: çevirme süresi (sn, gereken kişi sayısıyla)")] public float telegramWinchSeconds = 4f;
+
+        // [TEMPO 0.15.5] Olay Yönetmeni + arıza temposu — TEK YER. Hedef (2P): ilk iş ≤30 sn, iki iş arası ort. ~45 sn, en uzun ~90 sn
+        // (posta gemisi final sessizliği hariç), aynı anda en çok 3 yönetmen işi. Ölçüm: docs/progress/pacing_0.15.5.md
+        [Header("[TEMPO 0.15.5] Olay yönetmeni")]
+        [Tooltip("BÜYÜK olay bitince yeni BÜYÜK olaya sakin pencere, solo (sn)")] public float tempoBigCalmSolo = 50f;
+        [Tooltip("BÜYÜK olay bitince yeni BÜYÜK olaya sakin pencere, 4 oyuncu (sn)")] public float tempoBigCalmFull = 30f;
+        [Tooltip("Sakin pencereye ± oynama (sn)")] public float tempoBigCalmJitter = 6f;
+        [Tooltip("Sakin pencere alt/üst sınır (sn)")] public Vector2 tempoBigCalmClamp = new Vector2(20f, 60f);
+        [Tooltip("KÜÇÜK iş (arıza/telgraf/kurulum uyarısı) bitince yeni küçük işe ara, solo (sn)")] public float tempoSmallGapSolo = 15f;
+        [Tooltip("KÜÇÜK iş bitince yeni küçük işe ara, 4 oyuncu (sn)")] public float tempoSmallGapFull = 6f;
+        [Tooltip("Bir tür bitince DİĞER türe ara (sn)")] public float tempoCrossGap = 6f;
+        [Tooltip("İki işin başlangıçları arası en az (sn) — aynı anda patlamasın")] public float tempoStartGap = 6f;
+        [Tooltip("Aynı anda en çok KÜÇÜK iş (1,2,3,4 oyuncu) — büyük olay sürerken de açık")] public int[] tempoSmallSlots = { 2, 2, 3, 3 };
+        [Tooltip("Aynı anda en çok yönetmen işi (büyük + küçük) — kaos ama boğulma değil")] public int tempoMaxConcurrent = 3;
+        [Tooltip("Kurulum uyarısı (yağ/yay/halat/jeneratör/boru) küçük slotu en çok bu kadar sn tutar (iş sürer, slot boşalır)")] public float tempoInstallWarningHold = 45f;
+        [Tooltip("Gece başı ilk arızaya en az bekleme (sn)")] public float breakdownFirstDelay = 25f;
+        [Tooltip("İlk arızaya eklenen rastgele (0..bu sn)")] public float breakdownFirstJitter = 12f;
+        [Tooltip("Arıza aralığı çarpanı (1,2,3,4 oyuncu) — daha çok el = daha çok iş")] public float[] breakdownPlayerIntervalScale = { 1.1f, 1f, 0.85f, 0.75f };
+        [Tooltip("Gece sonuna doğru arıza aralığı çarpanı (gece başı 1 → şafak bu; tempo gece içinde hafifçe artar)")] public float breakdownLateNightFactor = 0.85f;
+        [Tooltip("3+ oyuncuda aynı anda ek arıza")] public int breakdownExtraSimultaneous3P = 1;
+
+        /// <summary>[TEMPO 0.15.5] Oyuncu sayısına göre aynı anda en fazla arıza.</summary>
+        public int MaxBreakdowns(int playerCount) => maxSimultaneousBreakdowns + (playerCount >= 3 ? Mathf.Max(0, breakdownExtraSimultaneous3P) : 0);
+        static T ByPlayers<T>(T[] arr, int pc, T fallback) => arr != null && arr.Length > 0 ? arr[Mathf.Clamp(pc - 1, 0, arr.Length - 1)] : fallback;
+        /// <summary>[TEMPO 0.15.5] Aynı anda en çok küçük iş.</summary>
+        public int TempoSmallSlots(int pc) => Mathf.Max(1, ByPlayers(tempoSmallSlots, pc, 2));
+        /// <summary>[TEMPO 0.15.5] Arıza aralığı oyuncu çarpanı.</summary>
+        public float BreakdownPlayerScale(int pc) => Mathf.Max(0.3f, ByPlayers(breakdownPlayerIntervalScale, pc, 1f));
+        /// <summary>[TEMPO 0.15.5] Ek telgraf (oyuncu sayısı).</summary>
+        public int TelegramExtra(int pc) => Mathf.Max(0, ByPlayers(telegramExtraByPlayers, pc, 0));
 
         [Header("Sesli sohbet")]
         [Tooltip("Mikrofon örnekleme hızı (Hz)")] public int voiceCaptureRate = 16000;

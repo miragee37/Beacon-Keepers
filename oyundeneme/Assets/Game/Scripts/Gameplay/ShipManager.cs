@@ -137,6 +137,11 @@ namespace Fener.Gameplay
             if (nm == null || !nm.IsNight) return;
             float el = nm.NightElapsed;
             if (AutoMail && !m_MailSpawned && m_MailPassTimes.Count > 0 && el >= GameBalance.Current.mailAppearDelay) SpawnNightMailServer();
+            // [TEMPO 0.15.5] ölçüm: posta gemisi uyarısı (geçişe mailWarnSeconds kala) bir "iş" sayılır
+            if (m_TempoPrevEl > el) m_TempoPrevEl = -1f;
+            float warn = GameBalance.Current.mailWarnSeconds;
+            if (AutoMail) foreach (float mp in m_MailPassTimes) if (m_TempoPrevEl < mp - warn && el >= mp - warn) EventDirector.LogTempo("PostaGemisi");
+            m_TempoPrevEl = el;
             if (m_Schedule.Count == 0) return;
             for (int i = m_Schedule.Count - 1; i >= 0; i--)
             {
@@ -144,8 +149,10 @@ namespace Fener.Gameplay
                 bool rev = i < m_ScheduleReverse.Count && m_ScheduleReverse[i];
                 m_Schedule.RemoveAt(i); if (i < m_ScheduleReverse.Count) m_ScheduleReverse.RemoveAt(i);
                 SpawnShipServer(rev);
+                EventDirector.LogTempo("BonusGemi"); // [TEMPO 0.15.5]
             }
         }
+        float m_TempoPrevEl = -1f;
 
         /// <summary>[M1] SUNUCU: gecenin posta gemi(ler)ini ufukta çıkar + "ufukta" duyurusu.</summary>
         void SpawnNightMailServer()

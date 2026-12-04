@@ -231,6 +231,10 @@ namespace Fener.Items
             if (IsPocketed) ApplyPocketState();
         }
 
+        /// <summary>[v0.15.5] Tüm istemcilerde: eşya ağdan kalktı (teslim, ateşe atılma, kırılma…). Yerel görsel kopyalar
+        /// (HeldItemView eldeki kopya / bırakma geçişi, ItemJuice iniş squash'ı) bunu dinleyip AYNI KAREDE temizlenir.</summary>
+        public static event Action<Grabbable> OnAnyDespawned;
+
         public override void OnNetworkDespawn()
         {
             s_All.Remove(this);
@@ -239,6 +243,13 @@ namespace Fener.Items
             if (m_AppliedPocket) { m_AppliedPocket = false; SetPocketVisuals(false); }
             if (IsServer) ReleaseAllServer();
             m_Targets.Clear();
+            // [v0.15.5] yerleştirme tween'i yarıda kaldıysa (yuva/eşya despawn) durumu sıfırla: çarpışma yoksaymaları geri, takılı m_PlaceT kalmasın
+            if (m_PlaceT >= 0f)
+            {
+                m_PlaceT = -1f; m_PlaceFollow = null; m_PlaceHadFollow = false;
+                if (IsServer) { m_ExternalKinematic = false; SetPlaceIgnoresServer(null, false); }
+            }
+            try { OnAnyDespawned?.Invoke(this); } catch (Exception e) { Debug.LogException(e); }
         }
 
         public override void OnDestroy()
@@ -486,7 +497,7 @@ namespace Fener.Items
             if (!IsServer || !IsSpawned || IsPocketed || m_ExternalKinematic || m_PlaceT >= 0f) return false;
             SetExternalControlServer(true); // herkes bırakır (taşıma yayı bu karede kesilir), kinematik
             Vector3 root = comTarget - rot * m_Body.centerOfMass;
-            m_PlaceFollow = follow;
+            m_PlaceFollow = follow; m_PlaceHadFollow = follow != null;
             m_PlaceTo = follow != null ? follow.InverseTransformPoint(root) : root;
             m_PlaceRotTo = follow != null ? Quaternion.Inverse(follow.rotation) * rot : rot;
             m_PlaceFrom = m_Body.position; m_PlaceRotFrom = m_Body.rotation;
@@ -501,6 +512,7 @@ namespace Fener.Items
         }
 
         float m_PlaceArc = 0.3f;
+        bool m_PlaceHadFollow;
         readonly List<Collider> m_PlaceIgnored = new List<Collider>();
         float m_DepenRestoreAt = -1f, m_DepenSaved = -1f;
         static readonly Collider[] s_PlaceOverlap = new Collider[24];
@@ -565,6 +577,15 @@ namespace Fener.Items
         void PlaceTick(float dt)
         {
             m_PlaceT += dt;
+            // [v0.15.5] hedef (araba/kızak) tween sırasında yok olduysa yerel hedef anlamsız: olduğu yerde bitir, fiziğe dön (havada asılı kalmasın)
+            if (m_PlaceHadFollow && m_PlaceFollow == null)
+            {
+                m_PlaceHadFollow = false;
+                m_PlaceFollow = null;
+                m_PlaceTo = m_Body.position; m_PlaceRotTo = m_Body.rotation;
+                m_PlaceFrom = m_PlaceTo; m_PlaceRotFrom = m_PlaceRotTo;
+                m_PlaceT = m_PlaceDur;
+            }
             float k = Mathf.Clamp01(m_PlaceT / m_PlaceDur);
             float e = k * k * (3f - 2f * k);
             Vector3 to = m_PlaceFollow != null ? m_PlaceFollow.TransformPoint(m_PlaceTo) : m_PlaceTo;
@@ -592,7 +613,7 @@ namespace Fener.Items
                 m_DepenRestoreAt = Time.time + 1.5f;
             }
             LastSettleResetTime = Time.time; SettledSinceReset = false; LastHandledTime = Time.time;
-            m_PlaceFollow = null;
+            m_PlaceFollow = null; m_PlaceHadFollow = false;
             Sfx.PlayNet(material == ItemMaterial.Metal ? Sfx.ImpactMetal : Sfx.ImpactWood, to);
         }
 
@@ -827,6 +848,6 @@ namespace Fener.Items
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() { s_All.Clear(); GravityMultiplier = 1f; OnGrabbedServer = null; OnReleasedServer = null; }
+        static void ResetStatics() { s_All.Clear(); GravityMultiplier = 1f; OnGrabbedServer = null; OnReleasedServer = null; OnAnyDespawned = null; }
     }
 }
