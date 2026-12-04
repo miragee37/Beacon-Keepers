@@ -36,6 +36,7 @@ namespace Fener.Gameplay
         PlayerController m_P;
         RigidbodyInterpolation m_Interp = RigidbodyInterpolation.Interpolate;
         float m_ClearWait;
+        float m_SeatedAt; int m_AimSent; // [0.15.3] tek başına fırlatma / nişan
         // uçuş
         float m_T, m_IgnoreUntil;
         byte m_Landing;
@@ -97,6 +98,15 @@ namespace Fener.Gameplay
                     FollowSeat(cat);
                     if (m_P.Carry != null && m_P.Carry.IsCarrying) m_P.Carry.RequestDrop();
                     if (mine && !cat.IsFiring && GameInput.JumpPressed && !InputBlocker.IsBlocked) cat.RequestExit();
+                    // [0.15.3] tek başına: [E] ipi kendin çöz, [A]/[D] nişan (sunucu doğrular)
+                    if (mine && !cat.IsFiring && !InputBlocker.IsBlocked)
+                    {
+                        if (GameInput.InteractPressed && Time.time - m_SeatedAt > 0.4f) cat.RequestSelfFire();
+                        float mx = GameInput.Move.x;
+                        int ad = mx > 0.5f ? 1 : mx < -0.5f ? -1 : 0;
+                        if (ad != m_AimSent) { m_AimSent = ad; cat.RequestRiderAim(ad); }
+                    }
+                    else if (m_AimSent != 0) { m_AimSent = 0; cat.RequestRiderAim(0); }
                     break;
                 }
                 case RideState.Flight:
@@ -120,6 +130,7 @@ namespace Fener.Gameplay
         void EnterSeat(BarrelCatapult cat)
         {
             var rb = m_P.Body;
+            m_SeatedAt = Time.time; m_AimSent = 0;
             if (m_P.Ragdoll != null && m_P.Ragdoll.IsDown) m_P.Ragdoll.ForceRecover();
             if (m_P.Carry != null && m_P.Carry.IsCarrying) m_P.Carry.RequestDrop();
             if (!rb.isKinematic) { rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero; }

@@ -1,4 +1,4 @@
-// [v0.15.1] [E] Yerleştir: elde/ikili taşınan büyük eşya (varil, fıçı, sandık, kurulum parçası…) bir yuvaya yakınken ve ona
+﻿// [v0.15.1] [E] Yerleştir: elde/ikili taşınan büyük eşya (varil, fıçı, sandık, kurulum parçası…) bir yuvaya yakınken ve ona
 // bakarken [E] ile kendiliğinden yerine oturur — kaldırıp nişan alıp bırakmak gerekmez. Sunucu yetkili: sahip istek yollar
 // (PlayerCarry.RequestPlace), sunucu aynı hesabı (daha toleranslı) yeniden yapar, eşyayı kısa bir yay tween'iyle yuvaya kaydırır;
 // sonra mevcut kabul mantıkları aynen çalışır (yük/ray arabası kasası, kızak, mancınık sepeti = LoadServer, teslim sandığı =
@@ -188,33 +188,36 @@ namespace Fener.Player
             {
                 case PlaceKind.HandCart:
                 {
-                    var c = target.GetComponent<HandCart>();
+                    var c = (target.GetComponent<HandCart>() ?? target.GetComponentInChildren<HandCart>(true));
                     if (c == null || c.IsTipped || HeldItemView.IsHandHeld(g)) return false;
                     s = BedSpot(kind, target, c.transform, g); break;
                 }
                 case PlaceKind.RailCart:
                 {
-                    var rc = target.GetComponent<RailCart>();
+                    var rc = (target.GetComponent<RailCart>() ?? target.GetComponentInChildren<RailCart>(true));
                     if (rc == null || rc.CartTransform == null || Mathf.Abs(rc.Speed) > 1f || HeldItemView.IsHandHeld(g)) return false;
                     s = BedSpot(kind, target, rc.CartTransform, g); break;
                 }
                 case PlaceKind.Sled:
                 {
-                    var sl = target.GetComponent<Sled>();
+                    var sl = (target.GetComponent<Sled>() ?? target.GetComponentInChildren<Sled>(true));
                     if (sl == null || !sl.IsComplete || sl.CurMode != Sled.Mode.Docked || sl.SledTransform == null || HeldItemView.IsHandHeld(g)) return false;
                     s = SledSpot(sl, g); break;
                 }
                 case PlaceKind.Catapult:
                 {
-                    var cat = target.GetComponent<BarrelCatapult>();
+                    var cat = (target.GetComponent<BarrelCatapult>() ?? target.GetComponentInChildren<BarrelCatapult>(true));
                     var fc = g.GetComponent<FuelContainer>();
-                    if (cat == null || fc == null) return false;
-                    if (FlatDist(p.transform.position, cat.SeatPosition) > MaxDist + 1f + ServerSlack) return false;
-                    return cat.LoadServer(fc, p.OwnerClientId); // sepete oturtur (mevcut mantık)
+                    if (cat == null || fc == null) { Debug.Log($"[FENER] Yerleştir/mancınık RED: {(cat == null ? "mancınık yok" : "yakıt kabı değil")}"); return false; }
+                    float cd = FlatDist(p.transform.position, cat.SeatPosition);
+                    if (cd > MaxDist + 1f + ServerSlack) { Debug.Log($"[FENER] Yerleştir/mancınık RED: uzak {cd:F2} m"); return false; }
+                    bool ok = cat.LoadServer(fc, p.OwnerClientId); // sepete oturtur (mevcut mantık)
+                    if (!ok) Debug.Log($"[FENER] Yerleştir/mancınık RED: LoadServer false (boş {fc.IsEmpty}, dolu {cat.IsLoaded}, binici {cat.HasRider}, ateşte {cat.IsFiring}, kurulu {cat.IsComplete}, dış kontrol {g.IsExternallyControlled}, cepte {g.IsPocketed})");
+                    return ok;
                 }
                 case PlaceKind.Chest:
                 {
-                    var chest = target.GetComponent<DeliveryChest>();
+                    var chest = (target.GetComponent<DeliveryChest>() ?? target.GetComponentInChildren<DeliveryChest>(true));
                     if (chest == null || !chest.CanInteract(p)) return false;
                     chest.OnInteractServer(p.OwnerClientId); // mevcut [E] teslimi (6 m doğrulaması içinde)
                     return true;

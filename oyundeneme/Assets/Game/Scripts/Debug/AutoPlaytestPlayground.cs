@@ -1,4 +1,4 @@
-// [v0.15.1] Otomatik test: "-autotest -playground -autotest-scenario playground" (ya da Playground exe'si + "-autotest -autotest-scenario playground").
+﻿// [v0.15.1] Otomatik test: "-autotest -playground -autotest-scenario playground" (ya da Playground exe'si + "-autotest -autotest-scenario playground").
 // Playground'da bütün kurulumlar baştan TAM ÇALIŞIR mı: kurulu + işletme durumu + kontrol tetikleri açık + kulübe kapısı kilitsiz + gece;
 // sonra gerçek [E] girdisiyle: elde cepten çekilmiş dal varken mancınık sepetine bin + fırlat, vinç sepetini kaldır, ray arabasına bağlan + W ile sür,
 // zipline'a bin (2P'de zipline istemcide). Her kontrol log'a "OK ..." ya da "FAIL: ..." yazar (tools/run-2p-test.ps1 -Scenario playground).
@@ -44,6 +44,7 @@ namespace Fener.DebugTools
                 yield break;
             }
             yield return PgCatapultWithPocketItem();
+            yield return PgCatapultPlaceFuel();
             yield return PgCrane();
             yield return PgRailCart();
             if (solo) yield return PgZipline();
@@ -139,7 +140,12 @@ namespace Fener.DebugTools
             yield return WaitFor(() => CatapultRider.Local != null && CatapultRider.Local.IsSeated, 3f);
             if (Unity.Netcode.NetworkManager.Singleton.IsServer)
             {
-                if (!cat.FireServer(Me.OwnerClientId)) { Fail("MANCINIK: ateşlenemedi"); yield break; }
+                // [0.15.3] tek başına: sepetteyken [E] = ipi kendin çöz (ikinci kişi gerekmez)
+                yield return new WaitForSeconds(0.6f);
+                yield return Tap(Key.E);
+                yield return WaitFor(() => cat.IsFiring || (CatapultRider.Local != null && CatapultRider.Local.InFlight), 2f);
+                if (cat.IsFiring || (CatapultRider.Local != null && CatapultRider.Local.InFlight)) Ok("MANCINIK: sepetteyken [E] ile kendini fırlattı (tek başına)");
+                else { Fail("MANCINIK: sepetteyken [E] fırlatmadı"); if (!cat.FireServer(Me.OwnerClientId)) { Fail("MANCINIK: ateşlenemedi"); yield break; } }
             }
             else
             {
@@ -154,6 +160,50 @@ namespace Fener.DebugTools
             yield return new WaitForSeconds(3f);
             if (!cat.HasRider && (CatapultRider.Local == null || !CatapultRider.Local.InFlight)) Ok($"MANCINIK: indi @ {Me.transform.position}");
             else Fail("MANCINIK: uçuş bitmedi");
+        }
+
+        // [0.15.3] publisher bug: "[E] Yerleştir" yazıyor ama E yerleştirmiyor, sol tık yerleştiriyor (mancınık sepetine benzin bidonu)
+        IEnumerator PgCatapultPlaceFuel()
+        {
+            Step($"PG3b [{m_Role}] mancınık: elde benzin bidonu → sepete bak → [E] Yerleştir → sepete kondu mu");
+            var cat = BarrelCatapult.Instance;
+            if (cat == null || !cat.IsComplete) { Fail("mancınık kurulu değil"); yield break; }
+            yield return WaitFor(() => !cat.HasRider && !cat.IsFiring && !cat.IsLoaded, 8f);
+            Grabbable can = null; float bd = float.MaxValue;
+            foreach (var g in Grabbable.All)
+            {
+                if (g == null || !g.IsSpawned || g.IsHeld || g.IsPocketed || g.IsExternallyControlled || !g.IsPocketable) continue;
+                var fc = g.GetComponent<FuelContainer>(); if (fc == null || fc.IsEmpty) continue;
+                float d = Vector3.Distance(g.transform.position, cat.SeatPosition);
+                if (d < bd) { bd = d; can = g; }
+            }
+            if (can == null) { Log("UYARI: dolu benzin bidonu bulunamadı, PG3b atlandı"); yield break; }
+            if (!Unity.Netcode.NetworkManager.Singleton.IsServer) yield break;
+            // eşyayı taşırken ışınlanma taşımayı koparır → bidonu mancınığın yanına koy, oyuncu orada alsın (gerçek oyundaki gibi: [E] cebe → ele çekilir)
+            Vector3 stand = cat.UnboardPosition;
+            Vector3 toSeat = FenerUtil.Flat(cat.SeatPosition - stand); if (toSeat.sqrMagnitude < 0.01f) toSeat = Vector3.forward; toSeat.Normalize();
+            Vector3 side = Vector3.Cross(Vector3.up, toSeat);
+            Vector3 canPos = IslandAnchors.Ground(stand.x - toSeat.x * 1.3f + side.x * 0.3f, stand.z - toSeat.z * 1.3f + side.z * 0.3f) + Vector3.up * 0.4f;
+            can.TeleportServer(canPos, Quaternion.identity);
+            TeleportMe(stand, canPos);
+            yield return new WaitForSeconds(1.2f);
+            yield return GrabTarget(can);
+            yield return WaitFor(() => Me.Carry != null && Me.Carry.IsCarrying, 2f);
+            if (Me.Carry == null || !Me.Carry.IsCarrying) { Fail($"PG3b: bidon ele alınamadı ({can.DisplayName}, cepte {can.IsPocketed})"); yield break; }
+            var held = Me.Carry.HeldItem;
+            TeleportMe(stand, cat.SeatPosition); yield return new WaitForSeconds(0.3f); // aynı yerde sepete dön (mesafe ~1 m: taşıma kopmaz)
+            Log($"PG3b: ele alındı '{held.DisplayName}', çekilmiş cep eşyası {(Me.Inventory != null && Me.Inventory.DrawnItem == held)}");
+            yield return new WaitForSeconds(0.6f);
+            for (int i = 0; i < 12; i++) { Look(cat.SeatPosition); yield return null; }
+            var spot = Me.Interactor.CurrentPlaceSpot;
+            string prompt = Me.Interactor.CurrentPrompt;
+            Log($"PG3b: elde '{(held != null ? held.DisplayName : "-")}' (cepte {(held != null && held.IsPocketed)}, el-eşyası {(held != null && HeldItemView.IsHandHeld(held))}), ipucu '{prompt}', yuva {spot.kind} geçerli {spot.Valid}");
+            for (int k = 0; k < 3 && !cat.IsLoaded; k++) { Look(cat.SeatPosition); yield return Tap(Key.E); yield return WaitFor(() => cat.IsLoaded, 1.5f); }
+            if (cat.IsLoaded) Ok($"MANCINIK: [E] Yerleştir ile bidon sepete kondu (ipucu '{prompt}')");
+            else Fail($"MANCINIK: [E] Yerleştir bidonu sepete KOYMADI (ipucu '{prompt}', yuva {spot.kind}/{spot.Valid}, elde {(Me.Carry.IsCarrying ? "hâlâ var" : "yok")})");
+            if (cat.HasRider) { Log("PG3b: E sepete BİNDİRDİ (yerleştirme yerine) → iniliyor"); cat.ClearRiderServer("test"); yield return new WaitForSeconds(1f); }
+            if (cat.IsLoaded) { cat.UnloadServer(); yield return new WaitForSeconds(0.5f); }
+            if (Me.Carry != null && Me.Carry.IsCarrying) Me.Carry.ReleaseServer(Vector3.zero);
         }
 
         IEnumerator PgCrane()

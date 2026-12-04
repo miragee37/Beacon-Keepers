@@ -101,7 +101,7 @@ namespace Fener.Core
             // [M2] mancınıkla oyuncu fırlatma
             A("cat.board", "[E] Sepete otur", "[E] Get in the basket");
             A("cat.handsFull", "Sepete eller boş oturulur. [Sağ tık] elindekini bırak.", "Empty your hands to get in. [Right click] to put it down.");
-            A("cat.riderSelf", "[Boşluk] Sepetten in", "[Space] Climb out");
+            A("cat.riderSelf", "[E] İpi çöz: FIRLA!  ·  [A]/[D] Nişan  ·  [Boşluk] İn", "[E] Cut the rope: LAUNCH!  ·  [A]/[D] Aim  ·  [Space] Climb out"); // [0.15.3] tek başına fırlatma
             A("cat.riderOther", "Sepette {0} oturuyor. Gönüllü.", "{0} is sitting in the basket. Voluntarily.");
             A("cat.fireRider", "[E] İpi çöz: {0} UÇSUN! (nişan {1}°, gerginlik {2})", "[E] Cut the rope: SEND {0} FLYING! (aim {1}°, tension {2})");
             A("cat.toast.boarded", "{0} mancınığa bindi. Kimse durdurmadı.", "{0} climbed into the catapult. Nobody stopped them.");

@@ -556,6 +556,28 @@ namespace Fener.Gameplay
         /// <summary>SAHİP: sepetten inmek iste ([Boşluk]).</summary>
         public void RequestExit() { if (IsSpawned) RequestExitRpc(); }
 
+        // [0.15.3] TEK BAŞINA FIRLATMA (publisher: "illa 2. kişi mi lazım"): sepetteki oyuncu ipi kendisi çözer ([E]) ve [A]/[D] ile nişan alır.
+        // Arkadaşın atış ipinden fırlatması aynen çalışır; çift istek IsFiring ile elenir.
+        public void RequestSelfFire() { if (IsSpawned) SelfFireRpc(); }
+        public void RequestRiderAim(int dir) { if (IsSpawned) RiderAimRpc((sbyte)Mathf.Clamp(dir, -1, 1)); }
+
+        [Rpc(SendTo.Server)]
+        void SelfFireRpc(RpcParams rp = default)
+        {
+            ulong id = rp.Receive.SenderClientId;
+            if (!HasRider || RiderClientId != id || IsFiring) return;
+            m_AimHolders.Remove(id);
+            FireServer(id);
+        }
+
+        [Rpc(SendTo.Server)]
+        void RiderAimRpc(sbyte dir, RpcParams rp = default)
+        {
+            ulong id = rp.Receive.SenderClientId;
+            if (!HasRider || RiderClientId != id || IsFiring) { m_AimHolders.Remove(id); return; }
+            HoldAimServer(id, dir, dir != 0);
+        }
+
         [Rpc(SendTo.Server)]
         void RequestExitRpc(RpcParams rp = default)
         {

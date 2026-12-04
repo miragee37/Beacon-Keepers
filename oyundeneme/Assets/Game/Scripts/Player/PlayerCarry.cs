@@ -113,8 +113,9 @@ namespace Fener.Player
         {
             if (rp.Receive.SenderClientId != OwnerClientId) return;
             var g = HeldItem;
-            if (g == null || !target.TryGet(out NetworkObject no) || no == null) return;
-            PlaceAssist.ExecuteServer(m_Controller, g, (PlaceKind)kind, no);
+            if (g == null || !target.TryGet(out NetworkObject no) || no == null) { Debug.Log($"[FENER] Yerleştir RED: {(g == null ? "elde eşya yok (sunucu)" : "hedef çözülemedi")}"); return; }
+            bool ok = PlaceAssist.ExecuteServer(m_Controller, g, (PlaceKind)kind, no);
+            Debug.Log($"[FENER] Yerleştir {(PlaceKind)kind}: {g.DisplayName} → {(ok ? "OK" : "RED")}");
         }
 
         public override void OnNetworkSpawn()
