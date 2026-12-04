@@ -3,6 +3,10 @@
 // kumsalına (M3 insan sapanının yanına) iner: hız eğimle artar (uç ~8 m/sn; hızlıyken ara sıra kendiliğinden de), virajlarda hızlıysa DEVRİLİR (binenler + yük savrulur).
 // Yolun sonunda saman tamponu: binenler ileri uçar ("kızaktan uçtu"), yük saçılır. 10 sn sonra kızak rafa döner (görevli yok, sihir).
 // [Boşluk] = raftayken in, yoldayken atla (kızağın hızıyla savrulur). SUNUCU yetkili: konum (s, v) + evre + koltuklar ağda.
+// [v0.15.4 BUG] "binince kızak hareket ettirilemiyor": kızağı YALNIZ raftaki kol başlatıyordu ve kolu binen çekemiyordu (ControlCan:
+// oturan → false), binene hiçbir tuş/ipucu yoktu → tek başına (ya da herkes bindiyse) kızak hiç kalkmıyordu. Artık binen sürer:
+// rafta [W] = ayakla it, kay (kol da çekilebilir, binen dahil); yolda [W] it (yavaşken), [S] fren (durmaz), [A/D] yaslan (virajın içine
+// yaslanmak devrilmeyi zorlaştırır, dışına kolaylaştırır), [Boşluk]/[E] in/atla. Girdi DriveInput ile (değişince + 0.5 sn'de bir).
 using System.Collections.Generic;
 using Fener.Core;
 using Fener.Items;
@@ -163,6 +167,60 @@ namespace Fener.Gameplay
                 { g.MarkHandledServer(); g.AddImpulseServer((baseVel + Random.insideUnitSphere * 2f) * g.Mass * 0.8f); }
         }
 
+        // ---------------------------------------------------------------- [v0.15.4] binen sürer (W/S/A/D)
+        readonly Dictionary<ulong, Vector2Int> m_In = new Dictionary<ulong, Vector2Int>(); // x = A/D, y = W/S
+        readonly Dictionary<ulong, float> m_SeatAt = new Dictionary<ulong, float>();
+        DriveInput m_DriveIn;
+        bool m_LocalSeated; float m_LocalSeatedAt;
+
+        /// <summary>Yerel oyuncu kızakta oturuyorsa HUD ikincil ipucu ("" = yok).</summary>
+        public static string LocalHint
+        {
+            get
+            {
+                var s = Instance; var me = PlayerController.Local;
+                if (s == null || !s.IsSpawned || me == null || s.SeatOf(me.OwnerClientId) < 0) return "";
+                return Loc.T(s.CurMode == Mode.Sliding ? "sled.rideSlide" : "sled.rideDocked");
+            }
+        }
+
+        [Rpc(SendTo.Server)]
+        void DriveRpc(sbyte thr, sbyte str, RpcParams rp = default)
+        {
+            ulong id = rp.Receive.SenderClientId;
+            if (SeatOf(id) < 0) return;
+            m_In[id] = new Vector2Int(Mathf.Clamp(str, -1, 1), Mathf.Clamp(thr, -1, 1));
+        }
+
+        void OwnerDriveUpdate(PlayerController me)
+        {
+            SeatRider.Ensure(me);
+            bool blocked = InputBlocker.IsBlocked;
+            Vector2 mv = blocked ? Vector2.zero : GameInput.Move;
+            int thr = DriveInput.Quant(mv.y), str = DriveInput.Quant(mv.x);
+            if (m_DriveIn.Tick(thr, str, Time.deltaTime)) DriveRpc((sbyte)thr, (sbyte)str);
+            // [E] = in / atla (raftaki kola bakıyorsa kol çekilir)
+            if (!blocked && GameInput.InteractPressed && Time.time - m_LocalSeatedAt > 0.3f) // oturtan [E] aynı karede indirmesin
+            {
+                var c = DriveInput.Aimed(me);
+                if (!(c is StationControl sc && sc.Role == RoleLever)) RequestLeave();
+            }
+        }
+
+        /// <summary>SUNUCU: binenlerin toplam W/S'si (−4..4) ve ortalama yaslanması (−1..1).</summary>
+        void RiderInput(out int thr, out float lean, out ulong pusher)
+        {
+            thr = 0; lean = 0f; pusher = ulong.MaxValue; int n = 0;
+            for (int i = 0; i < 4; i++)
+            {
+                ulong id = SeatVar(i).Value;
+                if (id == ulong.MaxValue || !m_In.TryGetValue(id, out var v)) continue;
+                thr += v.y; lean += v.x; n++;
+                if (v.y > 0 && pusher == ulong.MaxValue && (!m_SeatAt.TryGetValue(id, out var at) || Time.time - at > 0.6f)) pusher = id;
+            }
+            if (n > 0) lean /= n;
+        }
+
         void ClearSeatsServer() { for (int i = 0; i < 4; i++) if (SeatVar(i).Value != ulong.MaxValue) SeatVar(i).Value = ulong.MaxValue; }
 
         void DockServer()
@@ -197,17 +255,27 @@ namespace Fener.Gameplay
             if (!IsComplete) { if (mode != Mode.Docked || RiderCount > 0) DockServer(); return; }
             // geçersiz binicileri at (oyundan çıkan / hayalet)
             for (int i = 0; i < 4; i++) { ulong id = SeatVar(i).Value; if (id == ulong.MaxValue) continue; var p = PlayerController.Get(id); if (p == null || p.IsGhost) SeatVar(i).Value = ulong.MaxValue; }
+            RiderInput(out int thr, out float lean, out ulong pusher);
+            // [v0.15.4] rafta binen [W] = ayakla it, kay (kol gerekmez)
+            if (mode == Mode.Docked) { if (pusher != ulong.MaxValue) ReleaseServer(pusher); return; }
             if (mode == Mode.Sliding)
             {
                 float s = m_ServerS, v = m_ServerV;
                 Vector3 d = DirAt(s);
                 float a = -9.81f * d.y - friction - drag * v * v;
-                v = Mathf.Max(0f, v + a * dt);
+                if (thr > 0 && v < 5.5f) a += 1.6f;      // [W] ayakla it (yavaşken)
+                if (thr < 0) a -= 2.5f;                  // [S] fren (ayak sürtme)
+                float nv = v + a * dt;
+                if (thr < 0 && nv < 0.8f) nv = Mathf.Min(v, 0.8f); // fren kızağı durdurmaz
+                v = Mathf.Max(0f, nv);
                 s += v * dt;
-                // viraj: yanal ivme = v² · eğrilik
+                // viraj: yanal ivme = v² · eğrilik. [v0.15.4] virajın içine yaslanmak (A/D) eşiği yükseltir, dışına düşürür
                 Vector3 d2 = DirAt(s + 2f);
                 float k = Vector3.Angle(FenerUtil.Flat(d), FenerUtil.Flat(d2)) * Mathf.Deg2Rad / 2f;
-                if ((v * v * k > tipLateral && Random.value < dt * 2f) || (v > 6.5f && Random.value < dt * 0.08f)) { m_ServerS = s; m_ServerV = v; CrashServer(); return; }
+                float turn = Vector3.Cross(FenerUtil.Flat(d), FenerUtil.Flat(d2)).y; // > 0 sağa viraj
+                float leanIn = Mathf.Abs(turn) > 0.01f ? lean * Mathf.Sign(turn) : 0f;
+                float tipAt = tipLateral * (leanIn > 0.3f ? 1.7f : leanIn < -0.3f ? 0.7f : 1f);
+                if ((v * v * k > tipAt && Random.value < dt * 2f) || (v > 6.5f && Random.value < dt * 0.08f)) { m_ServerS = s; m_ServerV = v; CrashServer(); return; }
                 if (s >= m_Len - 0.05f) { m_ServerS = m_Len; m_ServerV = v; EndServer(); return; }
                 if (v < 0.05f && s > 6f) { m_ServerS = s; m_ServerV = 0f; EndServer(); return; }
                 m_ServerS = s; m_ServerV = v;
@@ -291,7 +359,12 @@ namespace Fener.Gameplay
                 lever.localRotation = m_LeverBase * Quaternion.Euler(-60f * Mathf.Clamp01(m_LeverAnim * 2f), 0f, 0f);
             }
             var me = PlayerController.Local;
-            if (me != null && IsSpawned && SeatOf(me.OwnerClientId) >= 0) SeatRider.Ensure(me);
+            if (me != null && IsSpawned && SeatOf(me.OwnerClientId) >= 0)
+            {
+                if (!m_LocalSeated) { m_LocalSeated = true; m_LocalSeatedAt = Time.time; }
+                OwnerDriveUpdate(me); // [v0.15.4] SeatRider + W/S/A/D + [E] in
+            }
+            else { m_DriveIn.Reset(); m_LocalSeated = false; }
             // [Ses M4–M6] kayma döngüsü: hızla ses/perde (herkeste yerel; kızağı izler). İniş = hay_flump (EndServer).
             float sp = IsSpawned && CurMode == Mode.Sliding && sled != null ? Mathf.Abs(m_V.Value) : 0f;
             if (sp > 0.3f)
@@ -310,18 +383,19 @@ namespace Fener.Gameplay
         public string ControlPrompt(int role, PlayerController v)
         {
             if (role == RoleLever) return Loc.F("sled.lever", RiderCount);
-            if (SeatOf(v.OwnerClientId) >= 0) return Loc.T("sled.seated");
+            if (SeatOf(v.OwnerClientId) >= 0) return Loc.T("sled.rideDocked");
             if (RiderCount >= 4) return Loc.T("sled.full");
             return Loc.T("sled.sit");
         }
-        public bool ControlCan(int role, PlayerController v) => role == RoleLever ? SeatOf(v.OwnerClientId) < 0 : SeatOf(v.OwnerClientId) < 0 && RiderCount < 4;
+        // [v0.15.4] kolu binen de çekebilir (eskiden oturan çekemiyordu → tek başına kızak kalkmıyordu)
+        public bool ControlCan(int role, PlayerController v) => v != null && !v.IsGhost && (role == RoleLever || (SeatOf(v.OwnerClientId) < 0 && RiderCount < 4));
         public float ControlHold(int role, PlayerController v) => 0f;
         public void ControlInteractServer(int role, ulong id)
         {
             if (!IsServer || !IsComplete || CurMode != Mode.Docked) return;
             if (role == RoleLever) { ReleaseServer(id); return; }
             if (SeatOf(id) >= 0) return;
-            for (int i = 0; i < 4; i++) if (SeatVar(i).Value == ulong.MaxValue) { SeatVar(i).Value = id; Sfx.PlayNet(Sfx.ImpactWood, sled.position); return; }
+            for (int i = 0; i < 4; i++) if (SeatVar(i).Value == ulong.MaxValue) { SeatVar(i).Value = id; m_In.Remove(id); m_SeatAt[id] = Time.time; Sfx.PlayNet(Sfx.ImpactWood, sled.position); return; }
         }
         public void ControlHoldServer(int role, ulong id, bool on) { }
 

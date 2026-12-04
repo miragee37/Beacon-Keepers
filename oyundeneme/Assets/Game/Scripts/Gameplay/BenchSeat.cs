@@ -40,7 +40,7 @@ namespace Fener.Gameplay
         {
             if (viewer == null || viewer.IsGhost) return false;
             if (MySeat(viewer) != null) return true;
-            return !viewer.IsSeated && FreeSeatNear(viewer) != null;
+            return !viewer.IsSeated && !viewer.ExternalControl && FreeSeatNear(viewer) != null; // [v0.15.4] sapa kilitli sürücü oturamaz ([E] = bırak)
         }
 
         public float HoldDuration => 0f;

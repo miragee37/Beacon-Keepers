@@ -47,6 +47,8 @@ namespace Fener.DebugTools
             yield return PgCatapultPlaceFuel();
             yield return PgCrane();
             yield return PgRailCart();
+            yield return PgHandCartDrive(); // [v0.15.4]
+            yield return PgSledRide();      // [v0.15.4]
             if (solo) yield return PgZipline();
             else yield return new WaitForSeconds(15f); // istemcinin zipline adımı bitsin
             yield return Finishline();
@@ -262,14 +264,101 @@ namespace Fener.DebugTools
             Ok($"RAY: sapa bağlandı (ipucu '{p}')");
             float t0 = rc.T;
             SetKeys(Key.W);
-            float t = 0f; while (t < 3f) { t += Time.deltaTime; yield return null; }
+            float t = 0f, vMax = 0f; while (t < 3f) { t += Time.deltaTime; vMax = Mathf.Max(vMax, Mathf.Abs(rc.Speed)); yield return null; }
             Release();
-            if (Mathf.Abs(rc.T - t0) > 0.005f) Ok($"RAY: W ile sürüldü t {t0:F3} → {rc.T:F3}"); else Fail($"RAY: araba gitmedi (t {t0:F3} → {rc.T:F3})");
+            if (Mathf.Abs(rc.T - t0) > 0.005f) Ok($"RAY: W ile sürüldü t {t0:F3} → {rc.T:F3} (en yüksek hız {vMax:F1} m/sn, hedef {RailCart.SoloSpeed:F1})"); else Fail($"RAY: araba gitmedi (t {t0:F3} → {rc.T:F3})");
             yield return Tap(Key.Space);
             yield return WaitFor(() => string.IsNullOrEmpty(RailCart.LocalHint), 2f);
             if (string.IsNullOrEmpty(RailCart.LocalHint)) Ok("RAY: [Boşluk] ile bırakıldı"); else Fail("RAY: bırakılamadı");
             yield return new WaitForSeconds(0.8f);
             if (Unity.Netcode.NetworkManager.Singleton.IsServer) rc.DebugSetServer(0f, 0f);
+        }
+
+        // [v0.15.4] el arabası: sapa [E] bağlan → W 2 sn (mesafe) → A ile dön (açı) → [Boşluk] bırak. Test arabası sunucuda doğar, sonda silinir.
+        IEnumerator PgHandCartDrive()
+        {
+            Step($"PG5b [{m_Role}] el arabası: sapa [E] bağlan → W ile sür → A ile dön → [Boşluk] bırak");
+            if (!Unity.Netcode.NetworkManager.Singleton.IsServer) yield break;
+            var gp = SpawnDirector.Instance != null ? SpawnDirector.Instance.Prefabs : null;
+            Vector3 pos = TestCartPos;
+            var no = gp != null && gp.handCart != null ? SpawnDirector.SpawnNetworkPrefab(gp.handCart, pos, Quaternion.Euler(0f, 90f, 0f)) : null;
+            var cart = no != null ? no.GetComponent<HandCart>() : null;
+            if (cart == null) { Fail("EL ARABASI: test arabası doğurulamadı"); yield break; }
+            yield return new WaitForSeconds(1.2f); // otursun
+            Vector3 handle = cart.transform.TransformPoint(new Vector3(-0.4f, 0.95f, -1.6f));
+            TeleportMe(cart.transform.TransformPoint(new Vector3(-0.4f, 0f, -2.6f)) + Vector3.up * 0.1f, handle);
+            yield return new WaitForSeconds(1.0f);
+            for (int i = 0; i < 12; i++) { Look(cart.transform.TransformPoint(new Vector3(-0.4f, 0.95f, -1.6f))); yield return null; }
+            string p = Me.Interactor.CurrentPrompt;
+            for (int k = 0; k < 3 && string.IsNullOrEmpty(HandCart.LocalHint); k++)
+            {
+                Look(cart.transform.TransformPoint(new Vector3(-0.4f, 0.95f, -1.6f)));
+                yield return Tap(Key.E);
+                yield return WaitFor(() => !string.IsNullOrEmpty(HandCart.LocalHint), 1.5f);
+            }
+            if (string.IsNullOrEmpty(HandCart.LocalHint)) { Fail($"EL ARABASI: sapa bağlanılamadı (ipucu '{p}')"); no.Despawn(true); yield break; }
+            Ok($"EL ARABASI: sapa bağlandı (ipucu '{p}', HUD '{HandCart.LocalHint}')");
+            Vector3 s0 = cart.transform.position; float vMax = 0f;
+            SetKeys(Key.W);
+            for (float t = 0f; t < 2f; t += Time.deltaTime) { vMax = Mathf.Max(vMax, FenerUtil.Flat(cart.Body.linearVelocity).magnitude); yield return null; }
+            Release();
+            float d = FenerUtil.Flat(cart.transform.position - s0).magnitude;
+            float off = Vector3.Distance(Me.transform.position, cart.transform.TransformPoint(new Vector3(-0.4f, 0f, -2.07f)));
+            if (d > 2f) Ok($"EL ARABASI: W ile sürüldü {d:F1} m / 2 sn (en yüksek {vMax:F1} m/sn, hedef {HandCart.SoloSpeed:F1}; sürücü sapta {off:F2} m)");
+            else Fail($"EL ARABASI: W ile gitmedi ({d:F1} m, en yüksek {vMax:F1} m/sn)");
+            yield return new WaitForSeconds(0.6f);
+            float y0 = cart.transform.eulerAngles.y;
+            SetKeys(Key.A);
+            for (float t = 0f; t < 1.5f; t += Time.deltaTime) yield return null;
+            Release();
+            float dy = Mathf.DeltaAngle(y0, cart.transform.eulerAngles.y);
+            if (dy < -15f) Ok($"EL ARABASI: A ile sola döndü {dy:F0}°"); else Fail($"EL ARABASI: A ile dönmedi ({dy:F0}°)");
+            yield return Shot("pg_handcart");
+            yield return Tap(Key.Space);
+            yield return WaitFor(() => string.IsNullOrEmpty(HandCart.LocalHint), 2f);
+            if (string.IsNullOrEmpty(HandCart.LocalHint) && cart.PusherCount == 0) Ok("EL ARABASI: [Boşluk] ile bırakıldı"); else Fail("EL ARABASI: bırakılamadı");
+            yield return new WaitForSeconds(0.5f);
+            if (no != null && no.IsSpawned) no.Despawn(true);
+        }
+
+        // [v0.15.4] kızak (publisher bug: binince hareket ettirilemiyor): [E] otur → W ile ayakla it → kaydı mı → [Boşluk] atla
+        IEnumerator PgSledRide()
+        {
+            Step($"PG5c [{m_Role}] kızak: [E] otur → W ile it → kayar → [Boşluk] in");
+            var sl = Sled.Instance;
+            if (sl == null || !sl.IsComplete || sl.SledTransform == null) { Fail("kızak kurulu değil"); yield break; }
+            yield return WaitFor(() => sl.CurMode == Sled.Mode.Docked, 15f);
+            if (sl.CurMode != Sled.Mode.Docked) { Fail($"KIZAK: rafta değil ({sl.CurMode})"); yield break; }
+            Transform body = sl.SledTransform;
+            Vector3 seatAim = body.TransformPoint(new Vector3(0f, 0.7f, 0f));
+            TeleportMe(sl.DismountPos, seatAim);
+            yield return new WaitForSeconds(1.0f);
+            string p = Me.Interactor.CurrentPrompt;
+            for (int k = 0; k < 3 && string.IsNullOrEmpty(Sled.LocalHint); k++)
+            {
+                for (int i = 0; i < 8; i++) { Look(seatAim); yield return null; }
+                yield return Tap(Key.E);
+                yield return WaitFor(() => !string.IsNullOrEmpty(Sled.LocalHint), 1.5f);
+            }
+            if (string.IsNullOrEmpty(Sled.LocalHint)) { Fail($"KIZAK: oturulamadı (ipucu '{p}')"); yield break; }
+            Ok($"KIZAK: [E] ile oturuldu (HUD '{Sled.LocalHint}')");
+            yield return new WaitForSeconds(0.8f);
+            Vector3 s0 = body.position;
+            SetKeys(Key.W);
+            for (float t = 0f; t < 3f; t += Time.deltaTime) yield return null;
+            Release();
+            float d = Vector3.Distance(body.position, s0);
+            if (d > 2f && sl.CurMode != Sled.Mode.Docked) Ok($"KIZAK: W ile itildi, kaydı {d:F1} m ({sl.CurMode}, {sl.Speed:F1} m/sn)");
+            else Fail($"KIZAK: hareket etmedi ({d:F1} m, evre {sl.CurMode})");
+            yield return Shot("pg_sled");
+            if (!string.IsNullOrEmpty(Sled.LocalHint))
+            {
+                yield return Tap(Key.Space);
+                yield return WaitFor(() => string.IsNullOrEmpty(Sled.LocalHint), 2f);
+                if (string.IsNullOrEmpty(Sled.LocalHint)) Ok("KIZAK: [Boşluk] ile inildi/atlandı"); else Fail("KIZAK: inilemedi");
+            }
+            else Log("KIZAK: binici zaten düştü/uçtu (devrilme ya da yol sonu)");
+            yield return WaitFor(() => Me.Ragdoll == null || !Me.Ragdoll.IsDown, 6f);
         }
 
         IEnumerator PgZipline()

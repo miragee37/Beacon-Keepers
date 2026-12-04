@@ -804,11 +804,12 @@ namespace Fener.DebugTools
             yield return WaitFor(() => other.IsSeated, 35f);
             if (!other.IsSeated) Fail("istemci arabaya binmedi"); else Ok("istemci arabada oturuyor (host görüyor)");
             yield return GrabCartHandle(cart, 0);
+            // [v0.15.4] sapa bağlı sürüş: host yürümez, W ile sürer (tek kişi hedef 3.4 m/sn)
             Vector3 s1 = cart.transform.position;
-            yield return PushCart(cart, 4f);
+            yield return PushCart(cart, 2.5f);
             float d1 = FenerUtil.Flat(cart.transform.position - s1).magnitude;
-            Log($"tek kişi itme: {d1:F1} m / 4 sn, binen oturuyor={other.IsSeated}");
-            if (d1 < 1.0f) Fail($"araba tek kişiyle ilerlemedi ({d1:F1} m)"); else Ok($"TEK KİŞİ İTME {d1:F1} m (yavaş)");
+            Log($"tek kişi sürüş: {d1:F1} m / 2.5 sn, binen oturuyor={other.IsSeated}, sürücü kilitli={(SeatRider.Local != null && SeatRider.Local.IsRiding)}");
+            if (d1 < 3.0f) Fail($"araba tek kişiyle sürülmedi ({d1:F1} m)"); else Ok($"ARABA SÜRÜLDÜ (tek kişi, W) {d1:F1} m");
             if (other.IsSeated) Ok("binen araba giderken koltukta kaldı");
             yield return Shot("cart_rider");
             // [BLOK1] itme bitince araba birkaç metre süzülüp host'u sap menzilinden (2.6 m) çıkarabiliyor → sapı yeniden tut
@@ -819,9 +820,10 @@ namespace Fener.DebugTools
             }
             if (cart.PusherCount < 2) { Fail("istemci ikinci sapı tutmadı"); yield break; }
             Vector3 s2 = cart.transform.position;
-            yield return PushCart(cart, 4f);
+            yield return PushCart(cart, 2.5f);
             float d2 = FenerUtil.Flat(cart.transform.position - s2).magnitude;
-            if (d2 > d1 * 1.25f && d2 > 2.5f) Ok($"İKİ KİŞİ İTME {d2:F1} m (tek kişi {d1:F1} m)"); else Fail($"iki kişi itme hızlı değil ({d2:F1} m, tek {d1:F1} m)");
+            // [v0.15.4] iki kişi hedef 4.25 m/sn (+%25); istemci W'ye birkaç kare geç basabilir → pay %5
+            if (d2 > d1 * 1.05f && d2 > 3.0f) Ok($"ARABA SÜRÜLDÜ (iki kişi, W) {d2:F1} m (tek kişi {d1:F1} m)"); else Fail($"iki kişi sürüş hızlı değil ({d2:F1} m, tek {d1:F1} m)");
             yield return Shot("cart_two");
             yield return WaitFor(() => cart.PusherCount == 0, 6f); // istemci bırakır, host da bırakır
             if (cart.PusherOf(0) == Me.OwnerClientId) { for (int i = 0; i < 8; i++) { Look(cart.transform.TransformPoint(new Vector3(-0.4f, 0.8f, -1.45f))); yield return null; } yield return Tap(Key.E); }
@@ -896,7 +898,7 @@ namespace Fener.DebugTools
             yield return WaitFor(() => cart.PusherOf(0) != ulong.MaxValue, 10f);
             SetKeys(Key.W); yield return WaitFor(() => !Me.IsSeated, 2f); Release();
             yield return GrabCartHandle(cart, 1);
-            yield return PushCart(cart, 4.5f);
+            yield return PushCart(cart, 3.2f); // [v0.15.4] W ile sürer (host 2.5 sn ölçer)
             for (int i = 0; i < 8; i++) { Look(cart.transform.TransformPoint(new Vector3(0.4f, 0.8f, -1.45f))); yield return null; }
             if (cart.PusherOf(1) == Me.OwnerClientId) yield return Tap(Key.E);
         }

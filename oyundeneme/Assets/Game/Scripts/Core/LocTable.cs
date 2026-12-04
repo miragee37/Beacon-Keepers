@@ -33,6 +33,7 @@ namespace Fener.Core
             FillFaint(); // [v0.15.1] LocTableFaint.cs (solo ölüm → kulübede otomatik diriliş; yeni anahtarlar, ezmez)
             FillSeasonSave(); // [v0.15.1] LocTableSeason.cs (sezon kaydı / checkpoint; yeni anahtarlar, ezmez)
             FillJuiceWorld(); // [v0.15.2 JUICE] LocTableJuiceWorld.cs (kamera sarsıntısı ayarı; yeni anahtarlar, ezmez)
+            FillCart0154(); // [v0.15.4] LocTableCart0154.cs (el arabası sürüşü + kızak binicisi; yeni anahtarlar, ezmez)
         }
 
         // ================================================================== [M2] istasyon kurulumları + boru hattı + büyük depo

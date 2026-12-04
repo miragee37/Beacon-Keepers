@@ -783,10 +783,6 @@ MonoBehaviour:
   seats:
   - {fileID: 80953472337440942}
   - {fileID: 5683569883608155525}
-  soloMaxSpeed: 1.8
-  duoMaxSpeed: 5.2
-  gripSpring: 55
-  gripDamper: 9
   bumpThreshold: 3
   tipThreshold: 4.6
 --- !u!1 &7233587503891996649

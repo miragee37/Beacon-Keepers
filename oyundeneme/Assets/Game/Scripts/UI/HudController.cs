@@ -351,6 +351,8 @@ namespace Fener.UI
                 if (lp.Interactor != null) { main = lp.Interactor.CurrentPrompt; hold = lp.Interactor.HoldProgress01; act = lp.Interactor.PromptActionable; }
                 if (lp.Carry != null) { carrying = lp.Carry.IsCarrying; charge = lp.Carry.ThrowCharge01; if (carrying) second = lp.Carry.CarryHint; }
                 { var rh = Fener.Gameplay.RailCart.LocalHint; if (!string.IsNullOrEmpty(rh)) second = rh; } // [v0.15.1] ray arabası sapı
+                { var hh = Fener.Gameplay.HandCart.LocalHint; if (!string.IsNullOrEmpty(hh)) second = hh; } // [v0.15.4] el arabası sapı
+                { var sh = Fener.Gameplay.Sled.LocalHint; if (!string.IsNullOrEmpty(sh)) second = sh; } // [v0.15.4] kızak binicisi
                 if (!carrying && !isGhost && lp.Inventory != null)
                 {
                     int sel = lp.Inventory.SelectedSlot;

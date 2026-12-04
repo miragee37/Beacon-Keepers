@@ -23,6 +23,11 @@ Yeni sohbette ilk iş bunu oku, sonra `docs/HANDOFF.md` (en üst bölüm) ve ger
 - Kodlandı ama build edilmedi: martılar elden eşya kapmıyor (`Seagull.StealFromPlayers=false`).
 - **YARIM (kota kesti):** `EventDirector` (Olay Yönetmeni) ve ağaç kesme + şömine agent'ları. Kod derleniyor ama iş yarım olabilir → önce `docs/progress/README.md` notlarına ve ilgili dosyalara bak, yarım taşınmış sistem bırakma.
 
+### ✅ v0.15.4 ÇIKTI (2026-12-04)
+Klasörler: `BeaconKeepers_Beta_0.15.4\BeaconKeepers.exe` · `BeaconKeepers_DEMO_0.15.4\BeaconKeepers_Demo.exe` · `BeaconKeepers_Playground_0.15.4\BeaconKeepers_Playground.exe` (eski sürüm klasörleri Geri Dönüşüm Kutusu'nda).
+İçerik: EL ARABASI ray vagonu gibi: sapa [E] bağlan, [W/S] sür, [A/D] dön, [E]/[Boşluk] bırak; tek 3.4 m/sn, iki kişi 4.25 (`HandCart.cs`) · RAY VAGONU hızlandı 2.4/4.4 → 3.4/6.2 m/sn · KIZAK binince kalkmıyordu (yalnız raftaki kol başlatıyordu, oturan çekemiyordu) → otururken [W] ayakla it, yolda [W] it/[S] fren/[A/D] virajda yaslan/[Boşluk] atla (`Sled.cs`) · ortak girdi `Gameplay/DriveInput.cs` · sapa kilitli oyuncu banka oturamaz (`BenchSeat`).
+QA: 2P gece 1 0 FAIL (araba W tek 6.1 m, iki kişi 8.1 m) · Playground 0 FAIL (ray 3.5 m/sn; el arabası W 4.5 m + A −32°; kızak W 13.4 m kaydı → sonra devrildi 'Crashed') · `tools\qa_0154`.
+Test EDİLMEDİ / bakılacak: dönüş hızı ve kızak hissi · kızak Playground'da 13 m sonra devrildi (viraj devrilme tasarımı; çok kolay devriliyorsa eşik ayarı) · sapa kilitli sürücü geri giderken (S) duvar/ağaç içine girebilir.
 ### ✅ v0.15.3 ÇIKTI (2026-12-04)
 Klasörler: `BeaconKeepers_Beta_0.15.3\BeaconKeepers.exe` · `BeaconKeepers_DEMO_0.15.3\BeaconKeepers_Demo.exe` · `BeaconKeepers_Playground_0.15.3\BeaconKeepers_Playground.exe`.
 İçerik: (1) Mancınık sepetine [E] Yerleştir çalışmıyordu — kök neden `PlaceAssist.ExecuteServer` hedefte `GetComponent<BarrelCatapult>()` null (bileşen alt nesnede) → tüm hedefler `GetComponent ?? GetComponentInChildren`; sunucu RED logları (`[FENER] Yerleştir …`) kaldı. (2) Tek başına mancınık: sepetteyken [E] = kendini fırlat, [A]/[D] = nişan (`BarrelCatapult.SelfFireRpc/RiderAimRpc`, `CatapultRider`), `cat.riderSelf` metni güncel; arkadaşın ipi çözmesi aynen.
@@ -54,6 +59,9 @@ SIRADAKİ: publisher ne derse. 3P/4P 5 gece QA'yı publisher "şimdi" demeden BA
 - ⚠️ M4 kurulumlar agent'ı (jeneratör/lamba ↔ fişek rampası, ray ↔ kızak, kurulum arızaları) PC kapanırken ÇALIŞIYORDU → yarım olabilir. İlk iş: README'de "### M4 kod: jeneratör/fişek, ray/kızak, kurulum arızaları" notu var mı bak; yoksa ilgili dosyaları (StationManager, BreakdownDirector, yeni Generator/FlareRamp/Rail/Sled dosyaları) incele, derle, yarım kalanı bitir.
 - Sonra: M4 UI + DEMO VİTRİNİ tek agent (madde 3+4). Tutorial biçimi: publisher KULÜBE İÇİ seçti (2026-12-03) — 3–4 dk, atlanabilir, solo+co-op; agent başlatıldı.
 - Steam Direct 2026-12-03 itibarıyla ÖDENMEDİ.
+
+### 💡 FİKİR HAVUZU (publisher, ŞİMDİ YAPILMAYACAK)
+- (2026-12-04) KAR HARİTASI: 5. harita/ileri bir harita olarak karlı ada — kar yağışı, buzlanma vb. Kızak (M4) burada doğal ana araç olur; soğuk barı ve kamp ateşi sistemi zaten var. Publisher 'fikir olarak dursun' dedi; sırası gelince GDD'ye harita teklifi olarak yazılacak.
 
 ### BEKLEYEN PUBLISHER İSTEĞİ (2026-12-03) — publisher "şimdi yap" diyene kadar BAŞLAMA
 - **3 kişilik ve 4 kişilik, toplam 5 gecelik QA** (her gece + ekonomi o oyuncu sayılarında nasıl). Gerekirse run-2p-test'i 3–4 örneğe genişlet. Referans: `docs/progress/economy_0.15.md`.

@@ -25,7 +25,10 @@ namespace Fener.Gameplay
         [SerializeField] InstallPoint[] railPoints;
         [SerializeField] InstallPoint bufferPoint;
         [Tooltip("Araba kökü (kinematik Rigidbody + kasa collider'ları + görsel + sap tetikleri)")] [SerializeField] Transform cart;
-        [SerializeField] float soloAccel = 3.2f, duoAccel = 5.8f, soloSpeed = 2.4f, duoSpeed = 4.4f, rollFriction = 0.3f;
+        // [v0.15.4] hız ~%40 arttı (2.4/4.4 → 3.4/6.2 m/sn). Kodda sabit: prefab'daki eski serileştirilmiş değerler yok sayılır.
+        // El arabası (HandCart) tek kişi hızı = SoloSpeed. Tek kişi tamponda (>3.5) sekmez; iki kişi tampona vurur/raydan uçar (komedi korunur).
+        public const float SoloSpeed = 3.4f, DuoSpeed = 6.2f;
+        const float soloAccel = 3.8f, duoAccel = 7.2f, soloSpeed = SoloSpeed, duoSpeed = DuoSpeed, rollFriction = 0.3f;
 
         readonly NetworkVariable<byte> m_Mode = new NetworkVariable<byte>(0);
         readonly NetworkVariable<float> m_T = new NetworkVariable<float>(0f);
@@ -67,7 +70,7 @@ namespace Fener.Gameplay
         // Boşluk / [E] bırakır; raydan uçma, sıfırlama, hayalet/yere serilme bağı çözer. Bağlıyken 2.8 m sap mesafesi kuralı yok.
         readonly Dictionary<ulong, int> m_Latch = new Dictionary<ulong, int>();
         readonly Dictionary<ulong, int> m_Drive = new Dictionary<ulong, int>();
-        int m_DriveSent; float m_DriveResend;
+        DriveInput m_DriveIn; // [v0.15.4] ortak girdi (DriveInput.cs)
         Vector3 m_LastFeet;
         /// <summary>Yerel oyuncu bir sapa bağlıyken HUD ikincil ipucu ("" = yok).</summary>
         public static string LocalHint => Instance != null && Instance.IsSpawned && Instance.m_LatchedLocal >= 0 ? Loc.T("rail.drive") : "";
@@ -140,17 +143,15 @@ namespace Fener.Gameplay
         void OwnerDriveUpdate()
         {
             var me = PlayerController.Local;
-            if (me == null || !me.IsSpawned || m_LatchedLocal < 0 || CurMode != Mode.OnRail) { m_DriveSent = 0; return; }
+            if (me == null || !me.IsSpawned || m_LatchedLocal < 0 || CurMode != Mode.OnRail) { m_DriveIn.Reset(); return; }
             SeatRider.Ensure(me);
             bool blocked = InputBlocker.IsBlocked;
-            float y = blocked ? 0f : GameInput.Move.y;
-            int d = y > 0.3f ? 1 : y < -0.3f ? -1 : 0;
-            m_DriveResend -= Time.deltaTime;
-            if (d != m_DriveSent || (d != 0 && m_DriveResend <= 0f)) { m_DriveSent = d; m_DriveResend = 0.5f; DriveRpc((sbyte)d); }
+            int d = DriveInput.Quant(blocked ? 0f : GameInput.Move.y);
+            if (m_DriveIn.Tick(d, 0, Time.deltaTime)) DriveRpc((sbyte)d);
             // [E] bırak (sapa bakıyorsa sapın kendi [E]'si zaten bırakır)
             if (!blocked && GameInput.InteractPressed)
             {
-                var c = me.Interactor != null ? me.Interactor.CurrentInteractable as Component : null;
+                var c = DriveInput.Aimed(me);
                 if (c == null || c.GetComponentInParent<RailCart>() != this) RequestLeave();
             }
         }

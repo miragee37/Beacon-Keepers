@@ -1,7 +1,12 @@
 ﻿// [LEFTOVERS] İki kollu YÜK ARABASI: iki sap ([E] tut/bırak), iki kişi sürünce tam hız, tek kişi yavaş. Kasaya eşya/bidon konur,
 // iki arkadaş binebilir (koltuk). Sert çarpmada sarsılır, binenler düşer; çok sert çarpmada devrilir (içindekiler saçılır).
 // Devrilince sap ipucu "[E] Doğrult". Haritadan düşer / zemine gömülür / sıkışırsa en yakın zemine ışınlanır (eşyalar da).
-// SUNUCU fizik yetkilisi (NetworkRigidbody); itenlerin konumu sunucuda yay kuvvetine çevrilir.
+// SUNUCU fizik yetkilisi (NetworkRigidbody).
+// [v0.15.4] Ray vagonu gibi SÜRÜLÜR: sapa tek [E] → oyuncu sapın arkasına BAĞLANIR (SeatRider/IRideHost; kendisi yürümez, bakış serbest
+// ve araba dönünce bakış da döner). [W] ileri / [S] geri (%70), [A]/[D] dön (yerinde yavaş, giderken daha hızlı), [Boşluk] ya da [E] bırak.
+// Girdi sahipten sunucuya (DriveInput: değişince + 0.5 sn'de bir); sunucu W/S'yi TOPLAR (iki kişi aynı yöne = co-op hız +%25, yokuşta
+// güçlü), A/D'yi ORTALAR; hedef hıza kuvvetle (Rigidbody) gider. Tek kişi düzde = RailCart.SoloSpeed. Yokuş ve kasadaki yük hedefi
+// düşürür ama araba durmaz (eğimin %75/%90'ı telafi edilir). Bağlı oyuncu hayalet/baygın/koptu/oturdu/devrildi → otomatik bırakılır.
 using System.Collections.Generic;
 using Fener.Core;
 using Fener.Items;
@@ -13,17 +18,18 @@ using UnityEngine;
 namespace Fener.Gameplay
 {
     [RequireComponent(typeof(Rigidbody))]
-    public class HandCart : NetworkBehaviour
+    public class HandCart : NetworkBehaviour, IRideHost
     {
         static readonly List<HandCart> s_All = new List<HandCart>();
         public static IReadOnlyList<HandCart> All => s_All;
 
+        // [v0.15.4] sürüş hızları (kodda sabit; prefab'daki eski soloMaxSpeed/duoMaxSpeed/gripSpring yok sayılır)
+        public const float SoloSpeed = RailCart.SoloSpeed;          // 3.4 m/sn (ray vagonuyla aynı)
+        public const float DuoSpeed = RailCart.SoloSpeed * 1.25f;   // 4.25 m/sn (iki kişi aynı yöne)
+        const float SoloAccel = 4f, DuoAccel = 5.5f, ReverseMul = 0.7f, TurnSlow = 40f, TurnFast = 75f;
+
         [Tooltip("Sap tutma noktaları (yerel; 0 sol, 1 sağ)")] [SerializeField] Transform[] grips = new Transform[2];
         [Tooltip("Koltuklar (başlangıçta kapalı; ağda doğunca kararlı kimlikle açılır)")] [SerializeField] SeatPoint[] seats;
-        [Tooltip("Tek kişi en fazla hız (m/sn)")] [SerializeField] float soloMaxSpeed = 1.8f;
-        [Tooltip("İki kişi en fazla hız (m/sn)")] [SerializeField] float duoMaxSpeed = 5.2f;
-        [Tooltip("Sap yayı (1/sn²)")] [SerializeField] float gripSpring = 55f;
-        [Tooltip("Sap sönümü")] [SerializeField] float gripDamper = 9f;
         [Tooltip("Binenleri düşüren çarpma (m/sn hız değişimi)")] [SerializeField] float bumpThreshold = 3f;
         [Tooltip("Devirme eşiği (m/sn hız değişimi, sabit engele)")] [SerializeField] float tipThreshold = 4.6f;
 
@@ -51,6 +57,7 @@ namespace Fener.Gameplay
         public override void OnNetworkSpawn()
         {
             if (!s_All.Contains(this)) s_All.Add(this);
+            SeatRider.Register(this); // [v0.15.4] sapa bağlanan sürücü
             m_Body.centerOfMass = new Vector3(0f, 0.3f, 0.05f);
             if (seats != null)
                 for (int i = 0; i < seats.Length; i++)
@@ -65,26 +72,30 @@ namespace Fener.Gameplay
             }
         }
 
-        public override void OnNetworkDespawn() { s_All.Remove(this); }
-        public override void OnDestroy() { s_All.Remove(this); base.OnDestroy(); }
+        public override void OnNetworkDespawn() { s_All.Remove(this); SeatRider.Unregister(this); }
+        public override void OnDestroy() { s_All.Remove(this); SeatRider.Unregister(this); base.OnDestroy(); }
 
         // ---------------------------------------------------------------- saplar (HandCartHandle çağırır, SUNUCU)
+        /// <summary>Bu oyuncunun bağlı olduğu sap (yoksa -1). Ağ değişkeninden: her eşte (geç katılan dahil) aynı.</summary>
+        public int HandleOf(ulong clientId) => clientId == ulong.MaxValue ? -1 : m_Pusher0.Value == clientId ? 0 : m_Pusher1.Value == clientId ? 1 : -1;
+        int LocalHandle => IsSpawned && NetworkManager != null ? HandleOf(NetworkManager.LocalClientId) : -1;
+
         public string HandlePrompt(int handle, PlayerController viewer)
         {
             if (viewer == null || viewer.IsGhost) return "";
             if (m_Tipped.Value) return Loc.T("cart.right");
-            ulong me = viewer.OwnerClientId;
-            if (PusherOf(handle) == me) return Loc.T("cart.release");
+            if (HandleOf(viewer.OwnerClientId) >= 0) return Loc.T("cart.release"); // [v0.15.4] bağlıyken her sap [E] = bırak
             if (PusherOf(handle) != ulong.MaxValue) return Loc.T("cart.taken");
-            return Loc.T(PusherCount == 0 ? "cart.grabSolo" : "cart.grab");
+            return Loc.T(PusherCount == 0 ? "cart.latch" : "cart.latchDuo");
         }
 
         public bool HandleCan(int handle, PlayerController viewer)
         {
-            if (viewer == null || viewer.IsGhost || viewer.IsSeated) return false;
+            if (viewer == null || viewer.IsGhost) return false;
+            if (HandleOf(viewer.OwnerClientId) >= 0) return true;
+            if (viewer.IsSeated) return false;
             if (m_Tipped.Value) return true;
-            ulong p = PusherOf(handle);
-            return p == ulong.MaxValue || p == viewer.OwnerClientId;
+            return PusherOf(handle) == ulong.MaxValue;
         }
 
         public void HandleInteractServer(int handle, ulong clientId)
@@ -92,15 +103,128 @@ namespace Fener.Gameplay
             if (!IsServer) return;
             var pc = PlayerController.Get(clientId);
             if (pc == null || !HandleCan(handle, pc)) return;
+            // [v0.15.4] bağlıysa (hangi sap olursa olsun) bırakır; değilse bu sapa bağlanır (sürüş W/S/A/D ile)
+            int mine = HandleOf(clientId);
+            if (mine >= 0) { SetPusherServer(mine, ulong.MaxValue); return; }
             if (m_Tipped.Value) { RightServer(); return; }
-            var v = handle == 0 ? m_Pusher0 : m_Pusher1;
-            if (v.Value == clientId) { v.Value = ulong.MaxValue; return; }
-            // aynı kişi öbür sapı tutuyorsa bırakıp buna geçsin
-            if (m_Pusher0.Value == clientId) m_Pusher0.Value = ulong.MaxValue;
-            if (m_Pusher1.Value == clientId) m_Pusher1.Value = ulong.MaxValue;
-            v.Value = clientId;
+            if (grips[handle] == null || FenerUtil.Flat(pc.transform.position - grips[handle].position).magnitude > 3.5f) return;
+            SetPusherServer(handle, clientId);
             if (pc.Carry != null && pc.Carry.IsCarrying) pc.Carry.ReleaseServer(Vector3.zero);
-            Sfx.PlayNet(Sfx.Grab, grips[handle] != null ? grips[handle].position : transform.position);
+            Sfx.PlayNet(Sfx.Grab, grips[handle].position);
+        }
+
+        void SetPusherServer(int h, ulong id)
+        {
+            (h == 0 ? m_Pusher0 : m_Pusher1).Value = id;
+            m_Thr[h] = 0; m_Str[h] = 0;
+        }
+
+        // ---------------------------------------------------------------- [v0.15.4] sürüş: girdi (sahip → sunucu) + sapa kilit (IRideHost)
+        readonly sbyte[] m_Thr = new sbyte[2], m_Str = new sbyte[2];
+        DriveInput m_DriveIn;
+        Vector3 m_LastFeet; float m_LastYaw; bool m_HasYaw;
+
+        /// <summary>Yerel oyuncu bir el arabası sapına bağlıyken HUD ikincil ipucu ("" = yok).</summary>
+        public static string LocalHint { get { foreach (var c in s_All) if (c != null && c.LocalHandle >= 0) return Loc.T("cart.drive"); return ""; } }
+
+        [Rpc(SendTo.Server)]
+        void DriveRpc(sbyte thr, sbyte str, RpcParams rp = default)
+        {
+            int h = HandleOf(rp.Receive.SenderClientId);
+            if (h < 0) return;
+            m_Thr[h] = (sbyte)Mathf.Clamp(thr, -1, 1); m_Str[h] = (sbyte)Mathf.Clamp(str, -1, 1);
+        }
+
+        [Rpc(SendTo.Server)]
+        void LeaveRpc(RpcParams rp = default)
+        {
+            int h = HandleOf(rp.Receive.SenderClientId);
+            if (h >= 0) SetPusherServer(h, ulong.MaxValue);
+        }
+
+        // IRideHost (yalnız yerel oyuncu için: SeatRider sahipte çalışır). Ayak = sapın 0.45 m arkası, araba yönüne bakar.
+        public bool TryGetSeat(ulong clientId, out Vector3 feet, out Quaternion rot)
+        {
+            feet = default; rot = default;
+            if (!IsSpawned || m_Tipped.Value || NetworkManager == null || NetworkManager.LocalClientId != clientId) return false;
+            int h = HandleOf(clientId);
+            if (h < 0 || grips[h] == null) return false;
+            Vector3 lg = transform.InverseTransformPoint(grips[h].position);
+            feet = transform.TransformPoint(new Vector3(lg.x, 0.02f, lg.z - 0.45f));
+            Vector3 f = FenerUtil.Flat(transform.forward);
+            rot = Quaternion.LookRotation(f.sqrMagnitude > 0.01f ? f.normalized : Vector3.forward, Vector3.up);
+            m_LastFeet = feet;
+            return true;
+        }
+        public void RequestLeave() { if (IsSpawned) LeaveRpc(); }
+        public Vector3 DismountPos => m_LastFeet != Vector3.zero ? m_LastFeet + Vector3.up * 0.1f : transform.TransformPoint(new Vector3(0f, 0.3f, -2.2f));
+
+        void OwnerDriveUpdate()
+        {
+            var me = PlayerController.Local;
+            if (me == null || !me.IsSpawned || LocalHandle < 0 || m_Tipped.Value) { m_DriveIn.Reset(); m_HasYaw = false; return; }
+            SeatRider.Ensure(me);
+            bool blocked = InputBlocker.IsBlocked;
+            Vector2 mv = blocked ? Vector2.zero : GameInput.Move;
+            int thr = DriveInput.Quant(mv.y), str = DriveInput.Quant(mv.x);
+            if (m_DriveIn.Tick(thr, str, Time.deltaTime)) DriveRpc((sbyte)thr, (sbyte)str);
+            // araba dönünce sürücünün bakışı da döner (direksiyon hissi)
+            float cy = transform.eulerAngles.y;
+            if (m_HasYaw && me.Look != null) me.Look.SetYaw(me.Look.Yaw + Mathf.DeltaAngle(m_LastYaw, cy));
+            m_LastYaw = cy; m_HasYaw = true;
+            // [E] bırak (bu arabanın sapına bakıyorsa sapın kendi [E]'si zaten bırakır)
+            if (!blocked && GameInput.InteractPressed)
+            {
+                var c = DriveInput.Aimed(me);
+                if (!(c is HandCartHandle) || c.GetComponentInParent<HandCart>() != this) RequestLeave();
+            }
+        }
+
+        /// <summary>SUNUCU: bağlı sürücülerin girdisiyle kuvvet/tork (hedef hız denetimi).</summary>
+        void DriveServer()
+        {
+            float effMass = m_Body.mass + Mathf.Min(m_LoadMass, m_Body.mass * 1.5f);
+            int thr = 0, ns = 0; float str = 0f;
+            for (int h = 0; h < 2; h++) if (PusherOf(h) != ulong.MaxValue) { thr += m_Thr[h]; str += m_Str[h]; ns++; }
+            if (ns > 0) str /= ns;
+            Vector3 fwd = transform.forward, right = transform.right, up = transform.up;
+            Vector3 v = m_Body.linearVelocity;
+            float vf = Vector3.Dot(v, fwd);
+            bool duo = Mathf.Abs(thr) >= 2;
+            float gAlong = Vector3.Dot(Physics.gravity, fwd); // ileri yön yokuş yukarıysa < 0
+            float a;
+            if (thr != 0)
+            {
+                float dir = Mathf.Sign(thr);
+                float cap = duo ? DuoSpeed : SoloSpeed;
+                // yük: 45 kg varil ≈ %20 yavaş (en çok %35); yokuş yukarı: tek kişi %45'e, iki kişi %25'e dek yavaşlar
+                float loadMul = Mathf.Clamp(1f / (1f + m_LoadMass / (m_Body.mass * 2.5f)), 0.65f, 1f);
+                float uphill = Mathf.Clamp01(-gAlong * dir / 9.81f / 0.35f);
+                float slopeMul = 1f - uphill * (duo ? 0.25f : 0.45f);
+                float target = dir * cap * loadMul * slopeMul * (dir < 0f ? ReverseMul : 1f);
+                float aMax = duo ? DuoAccel : SoloAccel;
+                a = Mathf.Clamp((target - vf) * 4f, -aMax, aMax);
+                a += m_Body.linearDamping * vf;       // gövde sönümünü telafi (yoksa hedefe varamaz)
+                a -= gAlong * (duo ? 0.9f : 0.75f);   // eğimin çoğu telafi: yavaşlar ama DURMAZ
+            }
+            else
+            {
+                // sap tutuluyor ama tuş yok: fren + eğimde tutma
+                a = Mathf.Clamp(-vf * 3f, -3f, 3f) - gAlong * 0.9f;
+            }
+            m_Body.AddForce(fwd * a * effMass, ForceMode.Force);
+            // yanal tutunma (tekerlek malzemesi kaygan: dönüşte yana kaymasın)
+            float vl = Vector3.Dot(v, right);
+            m_Body.AddForce(right * Mathf.Clamp(-vl * 8f, -8f, 8f) * effMass, ForceMode.Force);
+            // direksiyon: A = sola. Yerinde yavaş, giderken hızlı; tuş yokken dönüş söner
+            float rate = str * Mathf.Lerp(TurnSlow, TurnFast, Mathf.Clamp01(Mathf.Abs(vf) / SoloSpeed)) * Mathf.Deg2Rad;
+            float wy = Vector3.Dot(m_Body.angularVelocity, up);
+            float ay = Mathf.Clamp((rate - wy) * 6f, -6f, 6f) + m_Body.angularDamping * wy;
+            m_Body.AddTorque(up * ay, ForceMode.Acceleration);
+            // güvenlik tavanı (yokuş aşağı biraz aşabilir)
+            Vector3 fv = FenerUtil.Flat(v);
+            float hard = (PusherCount >= 2 ? DuoSpeed : SoloSpeed) * 1.3f;
+            if (fv.magnitude > hard) { fv = fv.normalized * hard; m_Body.linearVelocity = new Vector3(fv.x, v.y, fv.z); }
         }
 
         /// <summary>SUNUCU: devrik arabayı doğrult (yönü korur).</summary>
@@ -138,30 +262,8 @@ namespace Fener.Gameplay
             LimitVelocityJump();
             m_LoadTimer -= dt;
             if (m_LoadTimer <= 0f) { m_LoadTimer = 0.25f; m_LoadMass = MeasureLoadServer(); }
-            int n = PusherCount;
-            if (!m_Tipped.Value && n > 0)
-            {
-                // [v0.15.2] sap yayı arabanın + kasadaki yükün kütlesiyle ölçeklenir (45 kg varil gelince sap "boşalmasın"/salınmasın)
-                float effMass = m_Body.mass + Mathf.Min(m_LoadMass, m_Body.mass * 1.5f);
-                float maxF = (n >= 2 ? 1f : 0.55f) * effMass * 14f;
-                for (int h = 0; h < 2; h++)
-                {
-                    var pc = PlayerController.Get(PusherOf(h));
-                    if (pc == null || grips[h] == null) continue;
-                    Vector3 fwd = FenerUtil.Flat(pc.transform.forward).normalized;
-                    Vector3 side = Vector3.Cross(Vector3.up, fwd) * (h == 0 ? -0.2f : 0.2f);
-                    Vector3 target = pc.transform.position + fwd * 0.55f + side + Vector3.up * 0.85f;
-                    Vector3 gp = grips[h].position;
-                    Vector3 gv = m_Body.GetPointVelocity(gp);
-                    Vector3 f = ((target - gp) * gripSpring - gv * gripDamper) * effMass * 0.5f;
-                    f = Vector3.ClampMagnitude(f, maxF);
-                    m_Body.AddForceAtPosition(f, gp, ForceMode.Force);
-                }
-                // hız sınırı (tek kişi yavaş)
-                Vector3 v = m_Body.linearVelocity; Vector3 fv = FenerUtil.Flat(v);
-                float cap = n >= 2 ? duoMaxSpeed : soloMaxSpeed;
-                if (fv.magnitude > cap) { fv = fv.normalized * cap; m_Body.linearVelocity = new Vector3(fv.x, v.y, fv.z); }
-            }
+            // [v0.15.4] yürüyerek itme (sap yayı) kalktı: bağlı sürücülerin W/S/A/D girdisiyle sürülür
+            if (!m_Tipped.Value && PusherCount > 0) DriveServer();
             // dik tutma (devrilmediyse): hafif doğrultma torku
             float upDot = Vector3.Dot(transform.up, Vector3.up);
             if (!m_Tipped.Value)
@@ -212,9 +314,10 @@ namespace Fener.Gameplay
         {
             if (v.Value == ulong.MaxValue) return;
             var pc = PlayerController.Get(v.Value);
+            // [v0.15.4] bağlı sürücü sahibi tarafından sapın arkasına kilitli; 6 m yalnız güvenlik (ağ gecikmesiyle sapma payı)
             bool ok = pc != null && pc.IsSpawned && !pc.IsGhost && !pc.IsSeated && (pc.Ragdoll == null || !pc.Ragdoll.IsDown)
-                      && grips[h] != null && FenerUtil.Flat(pc.transform.position - grips[h].position).magnitude < 3.0f; // [BLOK1] 2.6 → 3.0: bırakınca kısa süzülme sapı düşürmesin
-            if (!ok) v.Value = ulong.MaxValue;
+                      && grips[h] != null && FenerUtil.Flat(pc.transform.position - grips[h].position).magnitude < 6f;
+            if (!ok) SetPusherServer(h, ulong.MaxValue);
         }
 
         void OnCollisionEnter(Collision c)
@@ -242,7 +345,7 @@ namespace Fener.Gameplay
         void TipServer(Vector3 impulse, bool push)
         {
             m_Tipped.Value = true; m_TipTimer = 0f;
-            m_Pusher0.Value = ulong.MaxValue; m_Pusher1.Value = ulong.MaxValue;
+            SetPusherServer(0, ulong.MaxValue); SetPusherServer(1, ulong.MaxValue);
             if (push)
             {
                 Vector3 side = Vector3.Cross(Vector3.up, FenerUtil.Flat(m_Body.linearVelocity).sqrMagnitude > 0.01f ? FenerUtil.Flat(m_Body.linearVelocity).normalized : transform.forward);
@@ -274,6 +377,7 @@ namespace Fener.Gameplay
         void Update()
         {
             if (!IsSpawned) return;
+            OwnerDriveUpdate(); // [v0.15.4] yerel oyuncu sapa bağlıysa W/S/A/D
             UpdateRiderCollisions();
             if (!IsServer) return;
             m_SafetyTimer -= Time.deltaTime;
@@ -291,6 +395,7 @@ namespace Fener.Gameplay
                 if (p == null) continue;
                 bool riding = false;
                 foreach (var s in seats) if (s != null && s.isActiveAndEnabled && p.SeatId == s.Id && p.IsSeated) { riding = true; break; }
+                if (!riding && p.IsSpawned && HandleOf(p.OwnerClientId) >= 0) riding = true; // [v0.15.4] sapa kilitli (kinematik) sürücü arabayı itmesin
                 foreach (var pcol in p.GetComponentsInChildren<Collider>())
                 {
                     if (pcol == null || pcol.isTrigger) continue;
