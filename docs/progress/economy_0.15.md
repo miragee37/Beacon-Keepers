@@ -110,4 +110,42 @@ Sonuç: G1 öğretici rahat kalır; G3+ yarım ağızlı ekip (%40) kotayı zorl
 - `StationTypes.cs` PartPrice yukarıdaki tablo (11 kurulum 3855; boru 505, G1 bedava kısa boru sonrası 430); `GameplayTypes.cs` UpgradeCatalog + `CabinSystems.prefab` Shop.offers 280/190/160/240/210/320 (=1400). Metinler fiyatı parametreyle gösteriyor, sabit fiyat yazısı yok.
 - Demo G1 kotası: 1P 403 · 2P 620 · 3P 806 · 4P 992. Derleme + `GameBuilder.BuildAllBatch` OK (doğrulama OK; prefab/asset değerleri korundu). Build/2P test yok.
 
+## 8. 3P/4P analizi (2026-12-04, §7 sonrası GÜNCEL değerler)
+Kaynak: `GameBalance.cs` = `Settings/GameBalance.asset` (aynı: baseQuota 620, quotaGrowthPerNight 0.5, quotaMultiplier {0.65,1,1.3,1.6}, valuableCount {8,12,15,18}, fuelCanCount {4,5,6,7}, fuelDrainPerSecond {0.20,0.26,0.32,0.38}, maxFuel = startFuel 100; nightDurations/spawnDurationReference/mail* asset'te yok → kod: 1200,1200,1500,1500,1500 sn / 600 sn / posta 200, amiral 500), `SpawnDirector` (sayı × süre/600, `Mathf.RoundToInt` = çifte yuvarlama: 37.5→38, 12.5→12, 17.5→18; %60 gece başı, kalan gecenin %42'sinde), `GameplayRoot.prefab` barrelChance 0.25 (solo 0.1), `FuelCan.prefab` 36 / `FuelBarrel.prefab` 100 yakıt (spawnFull), `GameplayPrefabs.asset` ağırlıkları × `Valuable_*.prefab` baseValue (şişe 25, vazo 60, pusula 45, saat 80, rom fıçısı 70, kristal küre 120, altın çan 150, hazine 230; ±rastgelelik simetrik) → ortalama değer G1 63.3 · G2 74.9 · G3 79.6 · G4 83.7 · G5 87.4.
+
+Sütunlar: **Değerli** = adet × ort. = adadaki toplam (telgraf/enkaz/SOS hariç) · **D/K** = değerli toplam / kota · **+posta** = (değerli + posta gemileri: G1,2,4 200 · G3 400 · G5 900) / kota · **Bidon** = adet / beklenen yakıt (0.75×36 + 0.25×100 = 52/doğum; 1P 42.4) · **Tüketim** = drain × süre (fenerin başlangıç 100'ü düşülmüş ihtiyaç) · **Yakıt payı** = bidon yakıtı / ihtiyaç · **Kişi başı kota**.
+
+| Oyuncu | Gece | Kota | Değerli (adet × ort = toplam) | D/K | +posta | Bidon / yakıt | Tüketim (ihtiyaç) | Yakıt payı | Kişi başı kota |
+|---|---|---|---|---|---|---|---|---|---|
+| 1P | 1 | 403 | 16 × 63 = 1013 | 2.51× | 3.01× | 8 / ~339 | 240 (140) | 2.4× | 403 |
+| 1P | 2 | 604 | 16 × 75 = 1198 | 1.98× | 2.31× | 8 / ~339 | 240 (140) | 2.4× | 604 |
+| 1P | 3 | 1008 | 20 × 80 = 1592 | 1.58× | 1.98× | 10 / ~424 | 300 (200) | 2.1× | 1008 |
+| 1P | 4 | 1259 | 20 × 84 = 1675 | 1.33× | 1.49× | 10 / ~424 | 300 (200) | 2.1× | 1259 |
+| 1P | 5 | 1511 | 20 × 87 = 1747 | 1.16× | 1.75× | 10 / ~424 | 300 (200) | 2.1× | 1511 |
+| 2P | 1 | 620 | 24 × 63 = 1520 | 2.45× | 2.77× | 10 / ~520 | 312 (212) | 2.5× | 310 |
+| 2P | 2 | 930 | 24 × 75 = 1798 | 1.93× | 2.15× | 10 / ~520 | 312 (212) | 2.5× | 465 |
+| 2P | 3 | 1550 | 30 × 80 = 2389 | 1.54× | 1.80× | 12 / ~624 | 390 (290) | 2.2× | 775 |
+| 2P | 4 | 1938 | 30 × 84 = 2512 | 1.30× | 1.40× | 12 / ~624 | 390 (290) | 2.2× | 969 |
+| 2P | 5 | 2325 | 30 × 87 = 2620 | 1.13× | 1.51× | 12 / ~624 | 390 (290) | 2.2× | 1162 |
+| 3P | 1 | 806 | 30 × 63 = 1900 | 2.36× | 2.61× | 12 / ~624 | 384 (284) | 2.2× | 269 |
+| 3P | 2 | 1209 | 30 × 75 = 2247 | 1.86× | 2.02× | 12 / ~624 | 384 (284) | 2.2× | 403 |
+| 3P | 3 | 2015 | 38 × 80 = 3026 | 1.50× | 1.70× | 15 / ~780 | 480 (380) | 2.1× | 672 |
+| 3P | 4 | 2519 | 38 × 84 = 3182 | 1.26× | 1.34× | 15 / ~780 | 480 (380) | 2.1× | 840 |
+| 3P | 5 | 3022 | 38 × 87 = 3319 | 1.10× | 1.40× | 15 / ~780 | 480 (380) | 2.1× | 1007 |
+| 4P | 1 | 992 | 36 × 63 = 2280 | 2.30× | 2.50× | 14 / ~728 | 456 (356) | 2.0× | 248 |
+| 4P | 2 | 1488 | 36 × 75 = 2696 | 1.81× | 1.95× | 14 / ~728 | 456 (356) | 2.0× | 372 |
+| 4P | 3 | 2480 | 45 × 80 = 3583 | 1.44× | 1.61× | 18 / ~936 | 570 (470) | 2.0× | 620 |
+| 4P | 4 | 3100 | 45 × 84 = 3768 | 1.22× | 1.28× | 18 / ~936 | 570 (470) | 2.0× | 775 |
+| 4P | 5 | 3720 | 45 × 87 = 3931 | 1.06× | 1.30× | 18 / ~936 | 570 (470) | 2.0× | 930 |
+
+(Tabloya girmeyen ek gelir: telgraf ödülü ×(1 + 0.2·(oyuncu−1)) → 3P ×1.4, 4P ×1.6 ve 3P+ +1 telgraf; küçük gemi selamı 80 × 2–4; G4 SOS çağrı başı eşya {3,4,6,7} + bonus. Yakıta arıza (boru sızıntısı ×2 tüketim) ve diriltme (−8) dahil değil; boru hattı/depo kurulumu ek yakıt getirir.)
+
+**Yorum (teorik):**
+- **Kota oranı oyuncu sayısıyla hafifçe sıkılaşıyor.** Adadaki değerli/kota oranı her gecede 1P → 4P ~%8 düşüyor (G1 2.51 → 2.30, G5 1.16 → 1.06): kota çarpanı (×1.6) eşya çarpanından (18/12 = ×1.5) hızlı büyüyor. 4P G5'te yalnız değerliyle kota için adadaki eşyaların **%95'i** gerekir (posta + amiral 900 ile %72); 3P G5 %91 (%64). Yani 3P/4P G4–G5 **zor** (posta gemisini kaçırmak = kota da büyük ölçüde gider), G1–G2 **kolay** (2P ile aynı rahatlıkta, kişi başı kota daha düşük: 4P G1 248 vs 2P 310).
+- **Kişi başı yük 3P/4P'de daha hafif** (4P G5 930 vs 2P 1162 akçe/kişi) ve 4 kişi paralel taşıyor → pratikte sınır taşıma süresi değil, adadaki eşya **tavanı**. §6'daki "%65 toplama" varsayımıyla G5 değerli + posta/amiral: 3P 2157 + 900 = **1.01×**, 4P 2555 + 900 = **0.93×** kota → 4P'de telgraflar şart (§1 formülüyle 4P G5 ≈ 7 telgraf × ort. 95 × 1.6 ≈ 1060 tavan, %65'i ≈ 690 → ~1.11×). Yani 4P G5 "iyi ekip tutar, yarım ağızlı ekip kaçırır"; 2P G5 aynı varsayımla 1703 + 900 = 1.12×, telgrafla (~5 × 95 × 1.2, %65) ≈ 1.29×. G4 (Kör Gece) SOS geliri nedeniyle 3P/4P'de de rahat.
+- **Yakıt rahat ama marj azalıyor:** bidon yakıtı / ihtiyaç 2P 2.2–2.5× → 4P 2.0×; 4P'de 18 bidon / 2 dalga, fener 570 sn'de dolu depoyu 4.4 kez tüketir. Bir boru sızıntısı (×2) 4P'de 5–6 bidonu yer. Yakıt darboğaz değil, yine de 4P'de bir kişi sürekli yakıta bakmalı.
+- **Öneri (uygulanmadı):** 3P/4P G4–G5'te kotayı tutmak teorik olarak mümkün ama dar; publisher 4P'yi "kaotik ama adil" istiyorsa `valuableCount` 4P 18 → 19–20 ya da `quotaMultiplier` 4P 1.6 → 1.5 düşünülebilir. Karar 4P otomatik QA'nın `EKONOMİ:` satırları (gece başına teslim / adadaki değer oranı) görüldükten sonra.
+
+**Ölçüm aracı (4P QA):** `tools/run-2p-test.ps1 -Players 4 [-StartNight N]` → host log'unda gece sonu `EKONOMİ: oyuncu N, kota Y, kazanç X, değerli toplanan/teslim edilen K adet V akçe (kişi başı), adada görülen değerli, benzin bidonu (+varil, görülen/dökülen yakıt, tüketim), gemiler selam/batma, posta, telgraf` satırı. Not: test kancaları (hızlı sarma, yakıt %60'a indirme, test doğumları) kazanç/yakıt sayılarını bozar; oran için "teslim edilen / adada görülen" kullanın.
+
 **Playtest ölçütü (2P QA):** gece sonu "toplanan değer / adadaki değer" oranını ve kotaya ulaşma dakikasını logla (`[FENER] Gece N bitti` satırına ek). Hedef: kota gecenin %70–85'inde dolsun, G2 sonunda kasa ≈ 4 kurulum.

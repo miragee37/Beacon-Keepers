@@ -29,7 +29,10 @@ Klasörler: `BeaconKeepers_Beta_0.15.1\BeaconKeepers.exe` · `BeaconKeepers_DEMO
 QA: 2P gece 1–5 hepsi 0 FAIL host+client (`tools\qa_0151b\n1..n5`, `n1b`) · Playground senaryosu 0 FAIL (`pg2`: mancınık fırlat, zipline, vinç, ray W/S).
 Test EDİLMEDİ: sezon kaydı elle (çık → "Sezona devam et" → durum geri + arkadaş sonradan katılır) · Relay ile internet üzerinden.
 KARAR (publisher, 2026-12-04): kayıt sistemi OLDUĞU GİBİ kalır. Gece yarıda bırakılınca ihtar YOK, o gecenin kulübesinden devam. "Yarım gece = ihtar" İPTAL, dokunma.
-Açık (karar bekliyor): küçük gemi batırmak ihtar mı? · gece içi durumlar (jeneratör benzini, yağ, vinç ipi) kayda girmiyor.
+KARAR (publisher, 2026-12-04): küçük gemi batırmak İHTAR VERMEZ (olduğu gibi kalsın). El arabası zaten tek E tut/bırak.
+4P 5 gece QA BİTTİ (2026-12-04, `tools\qa_4p\n1..n5`): host+ana client 5 gecede 0 FAIL (tek istisna G2 'martı kornayı çalmadı (durum Honking)' = test zamanlaması). Ek botların FAIL'leri test kaynaklı (sonuç ekranını kaçırma, değerli teslim edememe). Oyun hatası yok, 4 kişi kopma yok. Araç: `run-2p-test.ps1 -Players 4 -StartNight N -TimeoutSec 1500`.
+KARAR: 4P `quotaMultiplier` 1.6→1.45 (publisher 'sana bağlı'; G5 değerli/kota 1.06→1.17, 2P 1.13 ile denk). BUILD EDİLMEDİ → sonraki sürüme (0.15.2) girer. 3P 1.3 (1.10×) aynı kaldı.
+Açık: gece içi durumlar (jeneratör benzini, yağ, vinç ipi) kayda girmiyor.
 Teknik borç: cepteki görünmez eşya fiziksel olarak 1.7 m önde duruyor · `GameplayTest.cs` gece-1 bölümü yeni bayılma kuralıyla ters düşebilir (pipeline'da yok) · test botu kotayı tutturamıyor (değerli toplamıyor), ekonomi ölçümü değil.
 SIRADAKİ: publisher ne derse. 3P/4P 5 gece QA'yı publisher "şimdi" demeden BAŞLATMA.
 

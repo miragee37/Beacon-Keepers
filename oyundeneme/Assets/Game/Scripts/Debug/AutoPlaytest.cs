@@ -41,6 +41,9 @@ namespace Fener.DebugTools
         // [QA] Tam döngü testi (-autotest-full), hızlı şafak (-autotest-fastnight), senaryo (-autotest-scenario disconnect)
         bool m_Full, m_FastNight;
         string m_Scenario = "";
+        // [4P QA] ek oyuncu rolü (-autotest-role extra, -autotest-extra 1|2)
+        bool m_Extra;
+        int m_ExtraIndex = 1;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -69,6 +72,10 @@ namespace Fener.DebugTools
             PlayerController.BonkEnabled = false; // [LEFTOVERS] botlar engellerin kenarından koşarken sersemlemesin (canlıda açık)
             m_FastNight = FenerUtil.HasArg("-autotest-fastnight");
             m_Scenario = (FenerUtil.GetArg("-autotest-scenario") ?? "").ToLowerInvariant();
+            // [4P QA] "-autotest-role extra": 3./4. oyuncu (FullExtra, AutoPlaytestExtra.cs); "-autotest-extra N" sıra no (1/2)
+            m_Extra = (FenerUtil.GetArg("-autotest-role") ?? "").ToLowerInvariant() == "extra";
+            var xi = FenerUtil.GetArg("-autotest-extra");
+            m_ExtraIndex = !string.IsNullOrEmpty(xi) && int.TryParse(xi, out var xn) ? Mathf.Clamp(xn, 1, 2) : 1;
             // Pencere odakta olmasa da sanal klavye çalışsın (sadece testte)
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
 #if UNITY_EDITOR
@@ -275,7 +282,8 @@ namespace Fener.DebugTools
             float t = 0f;
             while ((Me == null || NightManager.Instance == null || !Me.IsSpawned) && t < 90f) { t += Time.unscaledDeltaTime; yield return null; }
             var nmgr = NetworkManager.Singleton;
-            m_Role = nmgr != null && nmgr.IsServer ? (ConnectionManager.Instance != null && ConnectionManager.Instance.IsSolo ? "solo" : "host") : "client";
+            m_Role = nmgr != null && nmgr.IsServer ? (ConnectionManager.Instance != null && ConnectionManager.Instance.IsSolo ? "solo" : "host") : (m_Extra ? "extra" + m_ExtraIndex : "client");
+            if (nmgr != null && nmgr.IsServer) m_Extra = false; // ek rol yalnız istemcide anlamlı
             if (Me == null) { Fail("yerel oyuncu 90 sn içinde doğmadı"); yield return Finish(); yield break; }
             Log($"oyuncu doğdu: {Me.Nickname} @ {Me.transform.position} sahne={UnityEngine.SceneManagement.SceneManager.GetActiveScene().name}");
             var sb = new StringBuilder();
@@ -289,7 +297,8 @@ namespace Fener.DebugTools
 
             // Diğer oyuncuları bekle
             t = 0f;
-            while (PlayerController.All.Count < m_ExpectedPlayers && t < 45f && !(m_Scenario == "latejoin" && m_Role == "host")) { t += Time.deltaTime; yield return null; }
+            float joinWait = 45f + 15f * Mathf.Max(0, m_ExpectedPlayers - 2); // [4P QA] 4 kopya aynı PC'de daha geç yüklenir (2P: 45 sn, değişmedi)
+            while (PlayerController.All.Count < m_ExpectedPlayers && t < joinWait && !(m_Scenario == "latejoin" && m_Role == "host")) { t += Time.deltaTime; yield return null; }
             Log($"PlayerController.All.Count = {PlayerController.All.Count} (beklenen {m_ExpectedPlayers}) → {PlayersText()}");
             if (PlayerController.All.Count < m_ExpectedPlayers && m_Scenario != "latejoin") Fail($"oyuncu sayısı {PlayerController.All.Count} < {m_ExpectedPlayers}");
             var other = OtherPlayer();
@@ -301,7 +310,8 @@ namespace Fener.DebugTools
             }
 
             StartCoroutine(UiGuard());
-            if (m_Scenario == "solocarry") yield return SoloCarryScenario(); // [SOLO] iki kişilik eşya tek kişi
+            if (m_Extra) yield return FullExtra(); // [4P QA] 3./4. oyuncu: ana host/istemci senaryosuna karışmadan (AutoPlaytestExtra.cs)
+            else if (m_Scenario == "solocarry") yield return SoloCarryScenario(); // [SOLO] iki kişilik eşya tek kişi
             else if (m_Scenario == "playground") yield return PlaygroundScenario(); // [v0.15.1] Playground kurulumları (AutoPlaytestPlayground.cs)
             else if (m_Scenario == "disconnect" && m_Role != "solo") yield return m_Role == "client" ? DisconnectClient() : DisconnectHost();
             else if (m_Scenario == "latejoin" && m_Role != "solo") yield return m_Role == "client" ? LateJoinClient() : LateJoinHost();
@@ -311,10 +321,19 @@ namespace Fener.DebugTools
             yield return Finish();
         }
 
+        /// <summary>"Diğer oyuncu" = ana ortak. [4P QA] 3–4 oyuncuda ek istemciler (Gemici/Lostromo) karışmasın:
+        /// host için ana istemci (en küçük istemci kimliği — ek istemciler ondan sonra bağlanır), istemci için host. 2P'de eskisiyle aynı.</summary>
         PlayerController OtherPlayer()
         {
-            foreach (var p in PlayerController.All) if (p != null && p != Me) return p;
-            return null;
+            bool server = NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer;
+            PlayerController best = null;
+            foreach (var p in PlayerController.All)
+            {
+                if (p == null || p == Me) continue;
+                if (!server && p.OwnerClientId == NetworkManager.ServerClientId) return p;
+                if (best == null || p.OwnerClientId < best.OwnerClientId) best = p;
+            }
+            return best;
         }
 
         IEnumerator RingShiftBell()

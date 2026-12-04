@@ -498,6 +498,7 @@ namespace Fener.DebugTools
             yield return WaitFor(() => nm.IsNight, 10f);
             if (!nm.IsNight) { Fail("gece başlamadı"); yield break; }
             Ok($"GECE başladı: gece {nm.NightNumber}, kota {nm.Quota}, yakıt {nm.Fuel:F1}/{nm.MaxFuel:F0}, süre {nm.NightDuration:F0} sn");
+            EconomyNightStart(); // [4P QA] EKONOMİ satırı için sayaçlar (AutoPlaytestExtra.cs)
             yield return CheckCabinOpenedAtNight("host");
             nm.DebugSetFuelServer(nm.MaxFuel * 0.6f);
             Log("test: yakıt %60'a indirildi (istemci dökebilsin)");
@@ -613,7 +614,9 @@ namespace Fener.DebugTools
                 Step("9 host: istemci test kancasıyla bayıltılıyor (KnockOutServer)");
                 other.Life.KnockOutServer("autotest");
                 yield return WaitFor(() => other.IsGhost, 5f);
-                Log($"istemci hayalet: {other.IsGhost}");
+                Log($"istemci hayalet: {other.IsGhost} (hayalet {PlayerLife.GhostCount}/{PlayerController.All.Count}, hepsi={PlayerLife.AllGhosts})");
+                // [4P QA] yalnız ana istemci düşmeli; "herkes baygın" (gece İHTARLA biter) tetiklenmemeli
+                if (PlayerLife.AllGhosts) Fail($"hayalet adımı herkesi baygın bıraktı ({PlayerLife.GhostCount}/{PlayerController.All.Count}) → gece ihtarla biterdi");
                 Step("10 host: hayaletin lamba odasına gelmesi bekleniyor");
                 yield return WaitFor(() => bell.GhostsInRoomCount > 0, 90f);
                 if (bell.GhostsInRoomCount == 0) Fail("hayalet lamba odasına gelmedi");
@@ -641,6 +644,7 @@ namespace Fener.DebugTools
             Step("12 host: şafak");
             if (m_FastNight) { nm.DebugSetElapsedServer(nm.NightDuration - 6f); Log("test: -autotest-fastnight → gece sonuna atlandı"); }
             yield return WaitFor(() => nm.Phase == GamePhase.Results || nm.Phase == GamePhase.GameOver, m_FastNight ? 30f : nm.SecondsUntilDawn + 30f);
+            EconomyLine(); // [4P QA] "EKONOMİ: oyuncu N, kota Y, kazanç X, ..." (AutoPlaytestExtra.cs)
             if (nm.Phase != GamePhase.Results) Fail("sonuç evresine geçilmedi: " + nm.Phase);
             else
             {
@@ -1305,8 +1309,8 @@ namespace Fener.DebugTools
             yield return WaitFor(() => nm.IsNight, 10f);
             if (!nm.IsNight) { Fail("gece başlamadı"); yield break; }
             Ok("gece başladı; istemcinin ayrılması bekleniyor");
-            yield return WaitFor(() => PlayerController.All.Count < 2, 90f);
-            if (PlayerController.All.Count >= 2) { Fail("istemci ayrılmadı"); yield break; }
+            yield return WaitFor(() => PlayerController.All.Count < m_ExpectedPlayers, 90f); // [4P QA] ek oyuncular kalır
+            if (PlayerController.All.Count >= m_ExpectedPlayers) { Fail("istemci ayrılmadı"); yield break; }
             Ok($"istemci ayrıldı; oyuncu {PlayerController.All.Count}, evre {nm.Phase}");
             int errs = ErrorCount;
             yield return WalkPath(new[] { IslandAnchors.CabinDoor + Vector3.forward * 1.2f, IslandAnchors.CabinDoor, IslandAnchors.CabinDoor + new Vector3(0f, 0f, -2.5f) }, 0.6f, false, "kapı");
@@ -1328,13 +1332,13 @@ namespace Fener.DebugTools
             yield return WaitFor(() => nm.IsNight, 10f);
             if (!nm.IsNight) { Fail("gece başlamadı"); yield break; }
             Ok("host: gece tek başına başladı; geç katılan bekleniyor");
-            yield return WaitFor(() => PlayerController.All.Count >= 2, 90f);
-            if (PlayerController.All.Count < 2) { Fail("geç katılan gelmedi"); yield break; }
+            yield return WaitFor(() => PlayerController.All.Count >= m_ExpectedPlayers, 90f); // [4P QA] ek oyuncular da gece ortası katılır
+            if (PlayerController.All.Count < m_ExpectedPlayers) { Fail("geç katılan gelmedi"); yield break; }
             var other = OtherPlayer();
             yield return WaitFor(() => other != null && other.Inventory != null && other.Inventory.FindTool<Lantern>() != null, 15f);
             bool has = other != null && other.Inventory != null && other.Inventory.FindTool<Lantern>() != null;
             if (has) Ok("GEÇ KATILAN: fener verildi (sunucu)"); else Fail("geç katılana fener verilmedi");
-            yield return WaitFor(() => PlayerController.All.Count < 2, 40f);
+            yield return WaitFor(() => PlayerController.All.Count < m_ExpectedPlayers, 40f);
         }
 
         /// <summary>[M1] Posta gemisi gece başında ufukta mı, geçiş saati doğru mu (host ve istemci; geç katılan da).</summary>

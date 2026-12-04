@@ -34,7 +34,7 @@ namespace Fener.Core
         [Tooltip("Fener yakıt tüketimi /sn (1,2,3,4 oyuncu)")]
         public float[] fuelDrainPerSecond = { 0.20f, 0.26f, 0.32f, 0.38f };
         [Tooltip("Gece kotası çarpanı (1,2,3,4 oyuncu)")]
-        public float[] quotaMultiplier = { 0.65f, 1.0f, 1.3f, 1.6f }; // [EKONOMİ 0.15]
+        public float[] quotaMultiplier = { 0.65f, 1.0f, 1.3f, 1.45f }; // [EKONOMİ 0.15] [0.15.2] 4P 1.6→1.45 (G5'te kota adadaki değerlinin ~%85'iydi)
         [Tooltip("1. gece Sis Hortlağı sayısı (1,2,3,4 oyuncu)")]
         public int[] wraithCountNight1 = { 1, 1, 2, 2 };
         [Tooltip("Gece başına doğan değerli eşya sayısı (1,2,3,4 oyuncu)")]
