@@ -1,4 +1,4 @@
-// [M3] KULE VİNCİ (GDD İstasyon Kurulum Noktaları 2): batı uçurumu ↔ batı kumsalı. "crane" Installation (direk → bom → tambur).
+﻿// [M3] KULE VİNCİ (GDD İstasyon Kurulum Noktaları 2): batı uçurumu ↔ batı kumsalı. "crane" Installation (direk → bom → tambur).
 // Tamamken: kumsaldaki platformda sepete eşya/varil/oyuncu konur, zil [E] çalınır (yukarıda çalar + yakındakilere bildirim);
 // tepede tamburun SAĞ yarısı [E basılı tut] = sar (1 kişi 0.85 m/sn, 2 kişi 1.7 m/sn), SOL yarısı [E basılı tut] = sal (2.2 m/sn).
 // Kimse tutmazsa: tepede mandal tutar; yolun ortasında sepet yavaşça geri kayar (0.45 m/sn). Halat boyu = sunucu NetworkVariable
@@ -281,11 +281,8 @@ namespace Fener.Gameplay
             if (!IsSpawned) return;
             Init();
             bool complete = IsComplete;
-            if (complete != m_CollidersOn)
-            {
-                m_CollidersOn = complete;
-                if (controlColliders != null) foreach (var c in controlColliders) if (c != null) c.enabled = complete;
-            }
+            // [0.15.1] gerçek collider durumuna bak: baştan kurulu gelince (Playground / sezon kaydı) da açılsın
+            if (controlColliders != null) foreach (var c in controlColliders) if (c != null && c.enabled != complete) c.enabled = complete;
             // tambur + makara dönüşü
             float dt = Time.deltaTime;
             m_DrumAngle += m_Speed * dt / 0.3f * Mathf.Rad2Deg;

@@ -1,4 +1,4 @@
-// [M3] ZİPLİNE + İNSAN SAPANI (GDD absürt çift: vincin alternatifi): doğu uçurumu → doğu kumsalı. "zipline" Installation
+﻿// [M3] ZİPLİNE + İNSAN SAPANI (GDD absürt çift: vincin alternatifi): doğu uçurumu → doğu kumsalı. "zipline" Installation
 // (direk demeti → kablo + makara → sapan lastiği). Tamamken:
 //  ZİPLİNE: tepe kulesinde [E] → makaraya tutun (elde eşya olabilir), kablo eğrisi StationAnchors.ZipCablePoint(t) boyunca yerçekimiyle kayar
 //   (eğim ivmesi − hava/yuvarlanma sürtünmesi). Alt uçta can simidi tamponuna çarpar, geri seker (≥6 m/sn çarpışta elindeki %50 düşer),
@@ -440,11 +440,8 @@ namespace Fener.Gameplay
             if (!IsSpawned) return;
             Init();
             bool complete = IsComplete;
-            if (complete != m_CollidersOn)
-            {
-                m_CollidersOn = complete;
-                if (controlColliders != null) foreach (var c in controlColliders) if (c != null) c.enabled = complete;
-            }
+            // [0.15.1] gerçek collider durumuna bak: baştan kurulu gelince (Playground / sezon kaydı) da açılsın
+            if (controlColliders != null) foreach (var c in controlColliders) if (c != null && c.enabled != complete) c.enabled = complete;
             float dt = Time.deltaTime;
             if (complete && Fener.Gameplay.ZipRider.Local == null && PlayerController.Local != null) Fener.Gameplay.ZipRider.Ensure(PlayerController.Local);
             // makara: binici kendi kopyasını, sunucu kendi t'sini, diğerleri ağ t'sini (yumuşatılmış) gösterir

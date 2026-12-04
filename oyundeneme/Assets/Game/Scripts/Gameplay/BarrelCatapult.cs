@@ -221,11 +221,8 @@ namespace Fener.Gameplay
             float dt = Time.deltaTime;
             bool complete = IsComplete;
             // kontrol tetikleri yalnız kurulum tamamken
-            if (m_ControlsOn != complete && controlColliders != null)
-            {
-                m_ControlsOn = complete;
-                foreach (var c in controlColliders) if (c != null) c.enabled = complete;
-            }
+            // [0.15.1] gerçek collider durumuna bak: baştan kurulu gelince (Playground / sezon kaydı) da açılsın
+            if (controlColliders != null) foreach (var c in controlColliders) if (c != null && c.enabled != complete) c.enabled = complete;
             // nişan (yumuşak)
             m_ShownAim = Mathf.MoveTowards(m_ShownAim, m_Aim.Value, Mathf.Max(aimRate * 2f, Mathf.Abs(m_Aim.Value - m_ShownAim) * 8f) * dt);
             if (aimPivot != null) aimPivot.localRotation = m_PivotRest * Quaternion.Euler(0f, m_ShownAim, 0f);

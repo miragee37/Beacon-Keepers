@@ -1,4 +1,4 @@
-# YENİ OTURUM — Beacon Keepers (2026-12-02)
+﻿# YENİ OTURUM — Beacon Keepers (2026-12-02)
 
 Yeni sohbette ilk iş bunu oku, sonra `docs/HANDOFF.md` (en üst bölüm) ve gerekirse `docs/progress/README.md`. Uzun belgeleri baştan sona okuma; sadece ilgili bölümü oku (token tasarrufu).
 
@@ -23,12 +23,15 @@ Yeni sohbette ilk iş bunu oku, sonra `docs/HANDOFF.md` (en üst bölüm) ve ger
 - Kodlandı ama build edilmedi: martılar elden eşya kapmıyor (`Seagull.StealFromPlayers=false`).
 - **YARIM (kota kesti):** `EventDirector` (Olay Yönetmeni) ve ağaç kesme + şömine agent'ları. Kod derleniyor ama iş yarım olabilir → önce `docs/progress/README.md` notlarına ve ilgili dosyalara bak, yarım taşınmış sistem bırakma.
 
-### ⏸ v0.15.1 YARIM (2026-12-04 gece, publisher PC kapattı) — "devam" deyince BURADAN
-Kodda bitti, derleniyor: kulübe kapısı eğitimde açık · Playground'da canavar yok + kurulumlar kullanılabilir (cep eşyası binerken çantaya, F4 ışınlama noktaları) · elde tutma hissi (`HeldItemView`) + [E] Yerleştir (`PlaceAssist`) · ray vagonu tek E + bağlan + W/S · ekonomi (`docs/progress/economy_0.15.md` §7) · benzin bidonu 36 · gece HERKES baygın = İHTAR (kulübede değilse) · SEZON KAYDI (`Core/SeasonSave.cs`: şafakta + gece başında kaydeder; para/ihtar/yükseltmeler/kurulumlar/ağaçlar; menüde "Sezona devam et") · Bekçi Talimatı kapalı.
-Son QA turu (BuildEverything OK): gece 1 ve 2 → 0 FAIL host+client (`tools\qa_0151b\n1,n2`). Gece 3'te publisher durdurdu.
-KARAR (publisher, 2026-12-04): kayıt sistemi OLDUĞU GİBİ kalır. Gece yarıda bırakılınca ihtar YOK, o gecenin kulübesinden devam; yükseltme/para/kurulumlar korunur. "Yarım gece = ihtar" önerisi İPTAL, dokunma.
-SIRA: (1) —  → (2) BuildEverythingBatch → (3) gece 3,4,5 QA (`-StartNight N`, çıktı `tools\qa_0151b\nN`) + kaydı elle dene (çık → devam et) → (4) BuildPlaygroundBatch (GameBuilder `PlaygroundExePath` hâlâ `_0.15` → 0.15.1'e çevir) + `-Scenario playground` testi → (5) BuildDemoBatch → (6) Beta/DEMO/Playground 0.15.1 klasörleri + commit.
-Açık (karar bekliyor): küçük gemi batırmak ihtar mı? · gece içi durumlar (jeneratör benzini, yağ, vinç ipi) kayda girmiyor — gece baştan başladığı için sorun sayılmadı.
+### ✅ v0.15.1 ÇIKTI (2026-12-04) — hocaya gösterilecek sürüm
+Klasörler: `BeaconKeepers_Beta_0.15.1\BeaconKeepers.exe` · `BeaconKeepers_DEMO_0.15.1\BeaconKeepers_Demo.exe` · `BeaconKeepers_Playground_0.15.1\BeaconKeepers_Playground.exe`.
+İçerik: kulübe kapısı eğitimde açık · Playground'da canavar yok + bütün kurulumlar binilebilir · elde tutma hissi (`HeldItemView`) + [E] Yerleştir (`PlaceAssist`) · ray vagonu tek E + bağlan + W/S · ekonomi (`docs/progress/economy_0.15.md` §7) · benzin bidonu 36 · gece HERKES baygın = İHTAR · SEZON KAYDI (`Core/SeasonSave.cs`) · Bekçi Talimatı kapalı · mancınık/zipline/vinç kontrol tetikleri baştan kurulu gelince de açılıyor (Playground + sezon kaydı hatası).
+QA: 2P gece 1–5 hepsi 0 FAIL host+client (`tools\qa_0151b\n1..n5`, `n1b`) · Playground senaryosu 0 FAIL (`pg2`: mancınık fırlat, zipline, vinç, ray W/S).
+Test EDİLMEDİ: sezon kaydı elle (çık → "Sezona devam et" → durum geri + arkadaş sonradan katılır) · Relay ile internet üzerinden.
+KARAR (publisher, 2026-12-04): kayıt sistemi OLDUĞU GİBİ kalır. Gece yarıda bırakılınca ihtar YOK, o gecenin kulübesinden devam. "Yarım gece = ihtar" İPTAL, dokunma.
+Açık (karar bekliyor): küçük gemi batırmak ihtar mı? · gece içi durumlar (jeneratör benzini, yağ, vinç ipi) kayda girmiyor.
+Teknik borç: cepteki görünmez eşya fiziksel olarak 1.7 m önde duruyor · `GameplayTest.cs` gece-1 bölümü yeni bayılma kuralıyla ters düşebilir (pipeline'da yok) · test botu kotayı tutturamıyor (değerli toplamıyor), ekonomi ölçümü değil.
+SIRADAKİ: publisher ne derse. 3P/4P 5 gece QA'yı publisher "şimdi" demeden BAŞLATMA.
 
 ### ✅ v0.15 ÇIKTI (2026-12-03 18:10) — 2P test 0 FAIL (host+client)
 `BeaconKeepers_Beta_0.15\BeaconKeepers.exe` · `BeaconKeepers_DEMO_0.15\BeaconKeepers_Demo.exe` · `BeaconKeepers_Playground_0.15\BeaconKeepers_Playground.exe`. İçerik: Olay Yönetmeni, ağaç+şömine, M4 kurulumlar (jeneratör/fişek, ray/kızak, arızalar), M4 UI + demo vitrini, kulübe eğitimi, Playground (F4 menüsü), M5 Kör Gece, M6 Büyük Final (sezon 5 gece), mancınık iddiası, M4–M6 sesleri, çanta envanteri (5 yuva), değerli eşya düşme düzeltmesi, omuz atma dash'i kaldırıldı, Bekçi Talimatı fişi kapalı (`FirstNightGuide.Enabled=false`). Git: yerel repo (GitHub'a publisher kendisi yükleyecek). SIRADAKİ: publisher geri bildirimi → madde 10 (denge, başarımlar, Zor Sezon, cila, fragman, diller, Steam).
